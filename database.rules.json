@@ -33,12 +33,9 @@
       ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
     },
 
-    "stations": {
+    "arena": {
       ".read": true,
-      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()",
-      "$sid": {
-        ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
-      }
+      ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
     },
 
     "queue": {
@@ -79,13 +76,18 @@
       "$id": {
         ".read": true,
         ".write": "(auth != null && !data.exists() && newData.child('status').val() === 'registered' && newData.child('source').val() === 'online' && root.child('settings/registrationOpen').val() !== false) || (auth != null && root.child('staff').child(auth.uid).exists())",
-        ".validate": "newData.hasChildren(['name', 'size', 'status', 'members', 'createdAt'])",
+        ".validate": "newData.hasChildren(['name', 'size', 'status', 'people', 'createdAt'])",
         "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 60" },
-        "studentId": { ".validate": "newData.isString() && newData.val().length < 30" },
-        "phone": { ".validate": "newData.isString() && newData.val().length < 30" },
+        "teamName": { ".validate": "newData.isString() && newData.val().length < 41" },
         "size": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3" },
-        "members": {
-          "$i": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 60" }
+        "people": {
+          "$i": {
+            ".validate": "newData.hasChildren(['name', 'studentId'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 60" },
+            "studentId": { ".validate": "newData.isString() && newData.val().length < 30" },
+            "phone": { ".validate": "newData.isString() && newData.val().length < 30" },
+            "$other": { ".validate": false }
+          }
         },
         "status": { ".validate": "newData.val() === 'registered' || newData.val() === 'checked_in' || newData.val() === 'squadded' || newData.val() === 'cancelled'" },
         "source": { ".validate": "newData.val() === 'online' || newData.val() === 'walkin'" },
