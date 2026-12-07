@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Winter Showdown | Staff</title>
+<style>
+:root{--ieee:#00629B;--navy:#06223d;--ice:#eaf5ff;--sky:#9fd3ff;--red:#d6283a;--green:#1f9d62;--gold:#f4c542;--line:#d5e5f3}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--ice);color:var(--navy);line-height:1.45;padding-bottom:60px}
+[hidden]{display:none!important}
+header.top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;flex-wrap:wrap}
+header.top b span{color:var(--sky);font-weight:600}
+header .right{display:flex;gap:8px;align-items:center}
+header a,header button{color:#fff;border:1px solid #5b87ad;background:transparent;border-radius:8px;padding:6px 12px;font-size:.9rem;text-decoration:none;cursor:pointer}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.warn{background:#fff3cd;color:#664d03;padding:14px 18px;border-radius:12px;margin-bottom:14px}
+.card{background:#fff;border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 4px 14px rgba(6,34,61,.07)}
+.card.narrow{max-width:420px;margin:30px auto}
+h2{font-size:1.2rem;color:var(--ieee);margin-bottom:12px}
+h3{font-size:1rem}
+label{display:block;font-weight:600;font-size:.88rem;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;font-size:1rem;font-family:inherit;color:var(--navy);background:#fff}
+input[type=checkbox]{width:auto;margin-right:6px}
+textarea{min-height:130px}
+button{font-family:inherit;font-size:1rem;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:var(--ice);color:var(--ieee);font-weight:700}
+button.primary{background:var(--ieee);color:#fff}
+button.danger{background:#fde4e7;color:#a3122a}
+button.green{background:var(--green);color:#fff}
+button.big{padding:16px 22px;font-size:1.15rem;width:100%;margin-top:8px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tab{background:#fff;color:var(--ieee);padding:12px 18px;border:2px solid var(--line)}
+.tab.on{background:var(--ieee);color:#fff;border-color:var(--ieee)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{background:var(--ice);border-radius:99px;padding:5px 12px;font-size:.85rem}
+.list>.item{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sub{font-size:.82rem;color:#58748d}
+.muted{color:#58748d}
+.tag{display:inline-block;font-size:.72rem;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--ice);color:var(--ieee)}
+.tag.checked_in{background:#fff3cd;color:#664d03}.tag.squadded{background:#d9f3e5;color:#116b3f}.tag.cancelled{background:#fde4e7;color:#a3122a}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.pill{background:#fff;border:2px solid var(--line);color:var(--ieee);padding:12px 18px}
+.pill.on{background:var(--gold);border-color:var(--gold);color:#4a3700}
+.clock{font-weight:900;font-variant-numeric:tabular-nums;text-align:center;line-height:1}
+.clock.xl{font-size:min(28vw,200px)}
+.clock.sm{font-size:2.4rem;margin:6px 0}
+.clock.run{color:var(--red)}.clock.end{color:#999}
+.state{text-align:center;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#58748d;margin:6px 0 16px}
+.ctrl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ctrl button{padding:22px 10px;font-size:1.3rem}
+.adj{display:flex;gap:10px;justify-content:center;margin-top:12px}
+.vsr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.vsr>div{background:var(--ice);border-radius:12px;padding:10px}
+.vsr.big{grid-template-columns:1fr auto 1fr;align-items:center;text-align:center}
+.vsr.big b{font-size:1.5rem;display:block}
+.vsr .lbl{font-size:.75rem;font-weight:800;color:var(--ieee);text-transform:uppercase}
+.zone{font-weight:800;color:var(--ieee);font-size:1.1rem}
+.scorebox{text-align:center}
+.scorebox .n{font-size:3.4rem;font-weight:900;line-height:1}
+.scorebox .row{justify-content:center;margin-top:8px}
+.scorebox button{padding:14px 16px;font-size:1.1rem}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:8px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-size:.75rem;text-transform:uppercase;color:#58748d}
+.bm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+#toasts{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:60;display:grid;gap:8px;width:min(92vw,420px)}
+.toast{background:var(--navy);color:#fff;padding:12px 16px;border-radius:12px;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.toast.bad{background:var(--red)}
+.hint{font-size:.85rem;color:#58748d;margin-top:6px}
+.err{color:var(--red);font-weight:600;margin-top:8px}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <b>&#10052; Winter Showdown <span>Staff</span></b>
+  <div class="right">
+    <button id="addRole" hidden>+ Role</button>
+    <a href="index.html">Attendee view</a>
+    <button id="logout" hidden>Sign out</button>
+  </div>
+</header>
+
+<main>
+  <div class="warn" id="setupWarn" hidden>Firebase is not configured yet. Fill in <b>firebase-config.js</b> first.</div>
+
+  <section class="card narrow" id="login">
+    <h2>Staff sign-in</h2>
+    <form id="loginForm">
+      <label for="loginRole">Team</label>
+      <select id="loginRole">
+        <option value="registration">Registration</option>
+        <option value="referee">Referee</option>
+        <option value="queue">Queue</option>
+        <option value="score">Scorekeeper</option>
+        <option value="admin">Admin</option>
+      </select>
+      <label for="loginPin">Team PIN</label>
+      <input id="loginPin" type="password" autocomplete="off" placeholder="PIN from the organizer">
+      <button class="primary big" type="submit">Sign in</button>
+      <div class="err" id="loginMsg"></div>
+      <button type="button" class="big" id="loginCancel" hidden>Cancel</button>
+    </form>
+  </section>
+
+  <div class="tabs" id="tabs" hidden></div>
+
+  <div id="panels" hidden>
+
+    <!-- REGISTRATION -->
+    <section class="panel" id="p-registration" hidden>
+      <div class="grid2">
+        <div class="card">
+          <h2>Check-in</h2>
+          <input id="regSearch" type="search" placeholder="Search name, student ID or code" autocomplete="off">
+          <div class="chips" id="regStats"></div>
+          <div class="list" id="regResults"></div>
+        </div>
+        <div class="card">
+          <h2>Walk-in (register + check in)</h2>
+          <form id="wiForm" autocomplete="off">
+            <label for="wiName">Full name</label><input id="wiName" required maxlength="50">
+            <label for="wiId">Student ID</label><input id="wiId" maxlength="20">
+            <label for="wiPhone">Phone (optional)</label><input id="wiPhone" type="tel" maxlength="20">
+            <label for="wiSize">Group</label>
+            <select id="wiSize"><option value="1">Solo</option><option value="2">Duo</option><option value="3">Trio</option></select>
+            <div id="wiP1w" hidden><label for="wiP1">Teammate 2</label><input id="wiP1" maxlength="50"></div>
+            <div id="wiP2w" hidden><label for="wiP2">Teammate 3</label><input id="wiP2" maxlength="50"></div>
+            <button class="primary big" type="submit">Register &amp; check in</button>
+          </form>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Squad formation</h2>
+        <div id="formStats" class="muted"></div>
+        <label style="margin-top:12px"><input type="checkbox" id="formAddQueue" checked> Add new squads to the queue</label>
+        <div class="row">
+          <button class="primary big" data-act="form" style="flex:1">Form squads (random)</button>
+          <button class="big" data-act="formForce" style="flex:1">Force-form leftovers</button>
+        </div>
+        <p class="hint">Trios become their own squad. Solos and duos are shuffled and combined into groups of exactly 3. Leftovers wait for more players, or use force-form to make smaller squads.</p>
+      </div>
+      <div class="card"><h2>Squads</h2><div class="list" id="squadList"></div></div>
+    </section>
+
+    <!-- QUEUE -->
+    <section class="panel" id="p-queue" hidden>
+      <div class="grid2" id="stationCards"></div>
+      <div class="grid2">
+        <div class="card"><h2>Queue <span class="tag" id="qCount"></span></h2><div class="list" id="queueList"></div></div>
+        <div class="card"><h2>Idle squads (not in queue)</h2><div class="row" style="margin-bottom:8px"><button data-act="qAddAll">Add all to queue</button></div><div class="list" id="idleList"></div></div>
+      </div>
+    </section>
+
+    <!-- REFEREE -->
+    <section class="panel" id="p-referee" hidden>
+      <div class="pills" id="refPills"></div>
+      <div class="card">
+        <div id="refMatch"></div>
+        <div class="clock xl" id="refClock" style="margin:18px 0 6px">2:00</div>
+        <div class="state" id="refState"></div>
+        <div class="ctrl">
+          <button class="green" data-act="refStart" id="bStart">Start</button>
+          <button data-act="refPause" id="bPause">Pause</button>
+          <button class="danger" data-act="refReset">Reset</button>
+        </div>
+        <div class="adj"><button data-act="refAdj" data-d="-10000">-10 s</button><button data-act="refAdj" data-d="10000">+10 s</button></div>
+      </div>
+    </section>
+
+    <!-- SCOREKEEPER -->
+    <section class="panel" id="p-score" hidden>
+      <div class="grid2" id="scoreCards"></div>
+      <div class="grid2">
+        <div class="card"><h2>Leaderboard</h2><div id="boardBox"></div></div>
+        <div class="card"><h2>Finals bracket</h2><div id="bracketAdmin"></div></div>
+      </div>
+      <div class="card"><h2>Match history</h2><div class="list" id="histList"></div></div>
+    </section>
+
+    <!-- ADMIN -->
+    <section class="panel" id="p-admin" hidden>
+      <div class="card" id="adminNote" hidden>
+        <h2>Event not set up yet</h2>
+        <p class="muted">Create the default settings, the three stations and placeholder prizes.</p>
+        <button class="primary big" data-act="initDefaults">Create default setup</button>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Settings</h2>
+          <label for="setSec">Match length (seconds)</label><input id="setSec" type="number" min="10" max="3600">
+          <label for="setStep">Quick score button (points)</label><input id="setStep" type="number" min="1" max="100">
+          <label for="setPhase">Phase</label>
+          <select id="setPhase"><option value="qualifiers">Qualifiers (Day 1)</option><option value="finals">Finals (Day 2)</option></select>
+          <label><input type="checkbox" id="setAuto"> Send squads back to the end of the queue after each match</label>
+          <label><input type="checkbox" id="setReg"> Online registration open</label>
+          <button class="primary big" data-act="saveSettings">Save settings</button>
+        </div>
+        <div class="card">
+          <h2>Station names</h2>
+          <label for="stn_s1">Station 1</label><input id="stn_s1">
+          <label for="stn_s2">Station 2</label><input id="stn_s2">
+          <label for="stn_s3">Station 3</label><input id="stn_s3">
+          <button class="primary big" data-act="saveStations">Save names</button>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Announcement banner</h2>
+          <input id="annText" placeholder="e.g. Finals start at 3:30 PM sharp!">
+          <div class="row"><button class="primary" data-act="publishAnn">Publish</button><button data-act="clearAnn">Clear</button></div>
+        </div>
+        <div class="card">
+          <h2>Prizes</h2>
+          <textarea id="prizeText" placeholder="Place | Prize | Description"></textarea>
+          <p class="hint">One prize per line: <b>Label | Title | Description</b></p>
+          <button class="primary big" data-act="savePrizes">Save prizes</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Event tools</h2>
+        <div class="row"><button data-act="exportCsv">Download registrations (CSV)</button></div>
+        <hr style="margin:16px 0;border:0;border-top:1px solid var(--line)">
+        <label for="resetConfirm">Danger zone: type RESET to wipe all registrations, squads, queue, scores and bracket</label>
+        <input id="resetConfirm" placeholder="RESET">
+        <button class="danger big" data-act="resetAll">Reset all event data</button>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<div id="toasts"></div>
+<script type="module" src="staff.js"></script>
+</body>
+</html>

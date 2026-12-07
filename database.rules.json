@@ -1,0 +1,100 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "config": { ".read": false, ".write": false },
+
+    "staff": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$role": {
+          ".write": "auth != null && auth.uid === $uid && ($role === 'registration' || $role === 'referee' || $role === 'queue' || $role === 'score' || $role === 'admin') && (newData.val() === null || newData.val() === root.child('config/pins/' + $role).val())",
+          ".validate": "newData.isString() && newData.val().length < 64"
+        }
+      }
+    },
+
+    "settings": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()"
+    },
+    "prizes": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()"
+    },
+    "announcement": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()"
+    },
+
+    "meta": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
+    },
+
+    "stations": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()",
+      "$sid": {
+        ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
+      }
+    },
+
+    "queue": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()",
+      "$id": {
+        ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
+      }
+    },
+
+    "squads": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()",
+      "$id": {
+        ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
+      }
+    },
+
+    "history": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()",
+      "$id": {
+        ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
+      }
+    },
+
+    "bracket": {
+      ".read": true,
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()",
+      "$m": {
+        ".write": "auth != null && root.child('staff').child(auth.uid).exists()"
+      }
+    },
+
+    "entries": {
+      ".read": "auth != null && root.child('staff').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('staff').child(auth.uid).child('admin').exists()",
+      "$id": {
+        ".read": true,
+        ".write": "(auth != null && !data.exists() && newData.child('status').val() === 'registered' && newData.child('source').val() === 'online' && root.child('settings/registrationOpen').val() !== false) || (auth != null && root.child('staff').child(auth.uid).exists())",
+        ".validate": "newData.hasChildren(['name', 'size', 'status', 'members', 'createdAt'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 60" },
+        "studentId": { ".validate": "newData.isString() && newData.val().length < 30" },
+        "phone": { ".validate": "newData.isString() && newData.val().length < 30" },
+        "size": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3" },
+        "members": {
+          "$i": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 60" }
+        },
+        "status": { ".validate": "newData.val() === 'registered' || newData.val() === 'checked_in' || newData.val() === 'squadded' || newData.val() === 'cancelled'" },
+        "source": { ".validate": "newData.val() === 'online' || newData.val() === 'walkin'" },
+        "code": { ".validate": "newData.isString() && newData.val().length < 10" },
+        "squadId": { ".validate": "newData.isString()" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "checkedInAt": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
