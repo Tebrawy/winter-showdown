@@ -90,6 +90,8 @@ let state = {
     revealed: true,
     used: {},
     confirm: {},
+    edits: {},
+    hidden: {},
     buzzer: {
       lockedSide: "",
       squadId: "",
@@ -110,6 +112,8 @@ function buildZone1State(val) {
     revealed: val.revealed !== false,
     used: val.used && typeof val.used === "object" ? val.used : {},
     confirm: val.confirm && typeof val.confirm === "object" ? val.confirm : {},
+    edits: val.edits && typeof val.edits === "object" ? val.edits : {},
+    hidden: val.hidden && typeof val.hidden === "object" ? val.hidden : {},
     buzzer: {
       lockedSide: "",
       squadId: "",
@@ -714,7 +718,11 @@ async function createSquadRecord(draft) {
 }
 
 /** Pure function: merge waiting Duo+Solo and Solo+Solo+Solo into Trios. */
-function computeSquadPairing(squads, preferredId) {
+function slotsCompatible(a, b) {
+  return !a.slotKey || !b.slotKey || a.slotKey === b.slotKey;
+}
+
+function computeSquadPairing(squads, preferredId, ignoreSlots) {
   const map = JSON.parse(JSON.stringify(squads || {}));
   const waiting = Object.values(map)
     .filter((s) => s && s.status === "Waiting")
@@ -725,11 +733,26 @@ function computeSquadPairing(squads, preferredId) {
   let pairedCount = 0;
   let redirectTicketId = preferredId || "";
 
-  while (duos.length > 0 && solos.length > 0) {
-    const duo = duos.shift();
-    const solo = solos.shift();
+  const compat = (a, b) => ignoreSlots || slotsCompatible(a, b);
+  for (;;) {
+    let di = -1;
+    let si = -1;
+    for (let i = 0; i < duos.length && di < 0; i++) {
+      const j = solos.findIndex((s) => compat(duos[i], s));
+      if (j >= 0) {
+        di = i;
+        si = j;
+      }
+    }
+    if (di < 0) break;
+    const duo = duos.splice(di, 1)[0];
+    const solo = solos.splice(si, 1)[0];
     duo.size = "Trio";
-    duo.teammate3 = { name: solo.captain, phone: solo.phone || "" };
+    if (!duo.slotKey && solo.slotKey) {
+      duo.slotKey = solo.slotKey;
+      duo.slotLabel = solo.slotLabel;
+    }
+    duo.teammate3 = { name: solo.captain, phone: solo.phone || "", id: solo.captainId || "" };
     duo.members = [duo.teammate2 && duo.teammate2.name, solo.captain].filter(Boolean).join(", ");
     duo.callNonce = (duo.callNonce || 0) + 1;
     if (redirectTicketId === solo.id) redirectTicketId = duo.id;
@@ -737,13 +760,28 @@ function computeSquadPairing(squads, preferredId) {
     pairedCount += 1;
   }
 
-  while (solos.length >= 3) {
-    const s1 = solos.shift();
-    const s2 = solos.shift();
-    const s3 = solos.shift();
+  for (;;) {
+    let trio = null;
+    for (let i = 0; i < solos.length && !trio; i++) {
+      const picked = [solos[i]];
+      for (let j = 0; j < solos.length && picked.length < 3; j++) {
+        if (j !== i && picked.every((p) => compat(p, solos[j]))) picked.push(solos[j]);
+      }
+      if (picked.length === 3) trio = picked;
+    }
+    if (!trio) break;
+    trio.forEach((t) => solos.splice(solos.indexOf(t), 1));
+    const [s1, s2, s3] = trio;
     s1.size = "Trio";
-    s1.teammate2 = { name: s2.captain, phone: s2.phone || "" };
-    s1.teammate3 = { name: s3.captain, phone: s3.phone || "" };
+    if (!s1.slotKey) {
+      const w = trio.find((t) => t.slotKey);
+      if (w) {
+        s1.slotKey = w.slotKey;
+        s1.slotLabel = w.slotLabel;
+      }
+    }
+    s1.teammate2 = { name: s2.captain, phone: s2.phone || "", id: s2.captainId || "" };
+    s1.teammate3 = { name: s3.captain, phone: s3.phone || "", id: s3.captainId || "" };
     s1.members = [s2.captain, s3.captain].filter(Boolean).join(", ");
     s1.callNonce = (s1.callNonce || 0) + 1;
     if (redirectTicketId === s2.id || redirectTicketId === s3.id) redirectTicketId = s1.id;
@@ -759,9 +797,9 @@ function computeSquadPairing(squads, preferredId) {
  * Runs the pairing as ONE Firebase transaction on /squads so two phones registering
  * at the same time can never pair the same squads twice or lose one.
  */
-async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
+async function autoPairWaitingSolosAndDuos(preferredSquadId = "", ignoreSlots = false) {
   if (!db) {
-    const r = computeSquadPairing(state.squads, preferredSquadId);
+    const r = computeSquadPairing(state.squads, preferredSquadId, ignoreSlots);
     if (r.pairedCount > 0) state.squads = r.squads;
     return { pairedCount: r.pairedCount, redirectTicketId: r.redirectTicketId };
   }
@@ -771,7 +809,7 @@ async function autoPairWaitingSolosAndDuos(preferredSquadId = "") {
     await withTimeout(
       db.ref("squads").transaction((curr) => {
         if (!curr) return curr;
-        const r = computeSquadPairing(curr, preferredSquadId);
+        const r = computeSquadPairing(curr, preferredSquadId, ignoreSlots);
         outcome = { pairedCount: r.pairedCount, redirectTicketId: r.redirectTicketId };
         return r.pairedCount > 0 ? r.squads : undefined;
       }),
@@ -1019,6 +1057,7 @@ function renderMyTicket() {
       : "—"
   );
 
+  renderTicketSlot(sq);
   const pill = $("ticketStatusPill");
   const banner = $("ticketCallBanner");
   const z1Panel = $("ticketZ1BuzzerPanel");
@@ -1212,6 +1251,7 @@ function renderAdminHubStats() {
 function openAdminHub() {
   isAdminSession = true;
   activeStaffRole = "superadmin";
+  startSheetSync();
   renderAdminHubStats();
   showScreen("station-hub");
 }
@@ -1233,6 +1273,7 @@ function switchStaffStation(role, fromHub) {
   isAdminSession = fromHub === true;
   activeStaffRole = role;
   if (role === "queue") {
+    startSheetSync();
     renderQueueMarshalList();
     updateActiveLanesUI();
     showScreen("station-queue");
@@ -1305,6 +1346,7 @@ window.addEventListener("unhandledrejection", (ev) => {
 
 
 function exitStaffStation() {
+  if (!(typeof isAdminSession !== "undefined" && isAdminSession)) stopSheetSync();
   activeStaffRole = null;
   isAdminSession = false;
   syncAdminHubFab();
@@ -1513,8 +1555,8 @@ async function deleteSquadFromQueue(id) {
   showToast(`🗑️ Removed ${sq.name}.`);
 }
 
-async function runManualAutoPair() {
-  const res = await autoPairWaitingSolosAndDuos();
+async function runManualAutoPair(ignoreSlots) {
+  const res = await autoPairWaitingSolosAndDuos("", ignoreSlots === true);
   saveLocalState();
   refreshAllViews();
   showToast(
@@ -1546,8 +1588,10 @@ function renderQueueMarshalList() {
         (s.captainId && s.captainId.toLowerCase().includes(query)) ||
         (s.phone && s.phone.includes(query))
     )
-    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    .filter((s) => !qmSlotFilter || s.slotKey === qmSlotFilter)
+    .sort((a, b) => (qmSortBySlot ? slotRank(a) - slotRank(b) : 0) || (a.createdAt || 0) - (b.createdAt || 0));
 
+  renderQmSlotChips(allSquads.filter((s) => s.status === "Waiting" || s.status === "OnDeck"));
   setText(
     "qmQueueStats",
     `Waiting in Queue: ${waitingSquads.length} · In Active Lanes: ${playingCount} · Finished/Scored: ${completedCount}`
@@ -1582,6 +1626,7 @@ function renderQueueMarshalList() {
                 s.members ? " · Team: " + escapeHtml(s.members) : ""
               }
             </div>
+            ${s.slotLabel || s.zoneNote ? `<div style="margin-top:4px;">${slotBadgeHtml(s)}${s.zoneNote ? ` <small style="color:var(--text-muted)">${escapeHtml(s.zoneNote)}</small>` : ""}</div>` : ""}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-outline btn-sm" onclick="toggleOnDeckState('${s.id}')">${
@@ -2510,6 +2555,8 @@ function setAdminTab(tab) {
   adminTab = tab;
   document.querySelectorAll(".admin-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".admin-pane").forEach(p => p.classList.toggle("active", p.id === "adminPane-" + tab));
+  if (tab === "trivia") renderAdminTrivia();
+  if (tab === "data" || tab === "queue") renderSheetSync();
   renderAdminPanel();
 }
 
@@ -2782,7 +2829,7 @@ function renderAdminSquads() {
       <div>
         <div style="font-weight:800;color:var(--ieee-blue-dark);">
           ${escapeHtml(s.id)} · ${escapeHtml(s.name)}
-          <span class="admin-badge">${escapeHtml(s.size || "Trio")}</span> ${adminBadge(s)}
+          <span class="admin-badge">${escapeHtml(s.size || "Trio")}</span> ${adminBadge(s)}${s.source === "sheet" ? ' <span class="admin-badge">📥 sheet</span>' : ""} ${slotBadgeHtml(s)}
         </div>
         <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
           Capt. ${escapeHtml(s.captain || "")} (${escapeHtml(s.captainId || "no ID")}) · ${escapeHtml(s.phone || "")}${s.members ? " · Team: " + escapeHtml(s.members) : ""}
@@ -3102,9 +3149,22 @@ function hashStr(str) {
   return (h >>> 0).toString(36);
 }
 
+let z1Memo = { src: null, edits: null, hidden: null, out: null };
 function z1List() {
   const l = state.zone1.questions;
-  return Array.isArray(l) && l.length ? l : DEFAULT_Z1_QUESTIONS;
+  const src = Array.isArray(l) && l.length ? l : DEFAULT_Z1_QUESTIONS;
+  const edits = state.zone1.edits || {};
+  const hidden = state.zone1.hidden || {};
+  if (z1Memo.src === src && z1Memo.edits === edits && z1Memo.hidden === hidden && z1Memo.out) return z1Memo.out;
+  const out = src.map((it) => {
+    const id = z1Qid(it);
+    const e = edits[id];
+    const o = e && typeof e === "object" ? { ...it, q: e.q || it.q, a: e.a != null ? e.a : it.a, cat: e.cat != null ? e.cat : it.cat } : { ...it };
+    o.hidden = !!hidden[id];
+    return o;
+  });
+  z1Memo = { src, edits, hidden, out };
+  return out;
 }
 
 function z1Qid(item) {
@@ -3119,7 +3179,7 @@ function z1CurIdx() {
 function z1Categories() {
   const map = new Map();
   z1List().forEach((it) => {
-    if (it.cat) map.set(it.cat, (map.get(it.cat) || 0) + 1);
+    if (it.cat && !it.hidden) map.set(it.cat, (map.get(it.cat) || 0) + 1);
   });
   return [...map.entries()].map(([name, count]) => ({ name, count }));
 }
@@ -3169,7 +3229,7 @@ async function stepZ1Question(delta, alsoResetBuzzer = false) {
   let next = -1;
   for (let k = 1; k <= total; k++) {
     const i = (((cur + delta * k) % total) + total) % total;
-    if (!z1CatFilter || list[i].cat === z1CatFilter) {
+    if (!list[i].hidden && (!z1CatFilter || list[i].cat === z1CatFilter)) {
       next = i;
       break;
     }
@@ -3187,7 +3247,7 @@ async function randomZ1Question() {
   const cur = z1CurIdx();
   const pool = [];
   list.forEach((it, i) => {
-    if (i !== cur && (!z1CatFilter || it.cat === z1CatFilter) && !used[z1Qid(it)]) pool.push(i);
+    if (i !== cur && !it.hidden && (!z1CatFilter || it.cat === z1CatFilter) && !used[z1Qid(it)]) pool.push(i);
   });
   if (!pool.length) {
     showToast(`All ${z1CatFilter || "questions"} have been used — tap “Reset used” to start over.`);
@@ -3619,7 +3679,12 @@ function changeMyPlayer() {
 
 function defaultZonePlayers(sq) {
   const r = rosterOf(sq).map((p) => p.key);
-  return { z1: r[0] || "p1", z2: r[1] || r[0] || "p1", z3: r[2] || r[1] || r[0] || "p1" };
+  const d = { z1: r[0] || "p1", z2: r[1] || r[0] || "p1", z3: r[2] || r[1] || r[0] || "p1" };
+  const pr = (sq && sq.zonePrefs) || {};
+  ["z1", "z2", "z3"].forEach((k) => {
+    if (r.includes(pr[k])) d[k] = pr[k];
+  });
+  return d;
 }
 
 function zonePlayersOf(sq) {
@@ -4195,7 +4260,809 @@ function showZ3Report(prefix, sq) {
 }
 
 
+/* ==========================================================================
+   PREFERRED SLOTS (from the sign-up sheet)
+   ========================================================================== */
+const EVENT_DATE = "2026-12-16";
+const SLOT_ORDER = ["early", "mid", "late"];
+let qmSlotFilter = "";
+let qmSortBySlot = false;
+
+function parseSlot(label) {
+  const text = String(label || "").trim();
+  if (!text) return { slotKey: "", slotLabel: "" };
+  const m = /^([A-Za-z]+)/.exec(text);
+  return { slotKey: m ? m[1].toLowerCase() : "other", slotLabel: text };
+}
+
+function slotRank(sq) {
+  if (!sq || !sq.slotKey) return 99;
+  const i = SLOT_ORDER.indexOf(sq.slotKey);
+  return i < 0 ? 50 : i;
+}
+
+function slotWindow(sq) {
+  const m = /(\d{1,2}):(\d{2})\s*([AP]M)\s*[–\-—to]+\s*(\d{1,2}):(\d{2})\s*([AP]M)/i.exec((sq && sq.slotLabel) || "");
+  if (!m) return null;
+  const toMin = (h, mi, ap) => ((Number(h) % 12) + (/p/i.test(ap) ? 12 : 0)) * 60 + Number(mi);
+  return { start: toMin(m[1], m[2], m[3]), end: toMin(m[4], m[5], m[6]) };
+}
+
+function slotShort(sq) {
+  if (!sq || !sq.slotLabel) return "";
+  const m = /\(([^)]*)\)/.exec(sq.slotLabel);
+  const name = sq.slotKey ? sq.slotKey.charAt(0).toUpperCase() + sq.slotKey.slice(1) : "";
+  return m ? `${name} · ${m[1]}` : sq.slotLabel;
+}
+
+function slotCue(sq) {
+  const w = slotWindow(sq);
+  if (!w) return "";
+  const now = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  if (`${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}` !== EVENT_DATE) return "";
+  const mins = now.getHours() * 60 + now.getMinutes();
+  if (mins < w.start - 15) return "";
+  if (mins < w.start) return "⏰ starts soon";
+  if (mins <= w.end) return "🟢 slot open now";
+  return "⚠️ slot ended";
+}
+
+function slotBadgeHtml(sq) {
+  if (!sq || !sq.slotLabel) return "";
+  const cue = slotCue(sq);
+  return `<span class="slot-badge ${cue.startsWith("🟢") ? "open" : cue.startsWith("⚠") ? "late" : ""}">🕒 ${escapeHtml(slotShort(sq))}${
+    cue ? " · " + cue : ""
+  }</span>`;
+}
+
+function renderTicketSlot(sq) {
+  const box = $("ticketSlotBox");
+  if (!box) return;
+  if (!sq || !sq.slotLabel || (sq.status !== "Waiting" && sq.status !== "OnDeck")) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  box.innerHTML = `🕒 Your preferred slot: <b>${escapeHtml(slotShort(sq))}</b><br><small>Staff will try to call you up around this window — keep this page open for the call-up.</small>`;
+}
+
+function setQmSlotFilter(key) {
+  qmSlotFilter = qmSlotFilter === key ? "" : key;
+  renderQueueMarshalList();
+}
+
+function toggleQmSlotSort() {
+  qmSortBySlot = !qmSortBySlot;
+  renderQueueMarshalList();
+}
+
+function renderQmSlotChips(waiting) {
+  const el = $("qmSlotChips");
+  if (!el) return;
+  const keys = [...new Set(waiting.map((s) => s.slotKey).filter(Boolean))].sort(
+    (a, b) => (SLOT_ORDER.indexOf(a) < 0 ? 50 : SLOT_ORDER.indexOf(a)) - (SLOT_ORDER.indexOf(b) < 0 ? 50 : SLOT_ORDER.indexOf(b))
+  );
+  if (!keys.length) {
+    el.style.display = "none";
+    return;
+  }
+  el.style.display = "flex";
+  el.innerHTML =
+    keys
+      .map((k) => {
+        const sample = waiting.find((s) => s.slotKey === k);
+        const n = waiting.filter((s) => s.slotKey === k).length;
+        return `<button type="button" class="cat-chip ${qmSlotFilter === k ? "active" : ""}" onclick="setQmSlotFilter('${k}')">🕒 ${escapeHtml(slotShort(sample))} <small>${n}</small></button>`;
+      })
+      .join("") +
+    `<button type="button" class="cat-chip ${qmSortBySlot ? "active" : ""}" onclick="toggleQmSlotSort()">↕ Sort by slot</button>`;
+}
+
+/* ==========================================================================
+   GOOGLE SHEET SIGN-UPS -> SQUAD DATABASE (runs on Queue Marshal / Admin screens)
+   ========================================================================== */
+const SHEET_DEFAULT_ID = "1lCT3CnEGCxLqKeC8eljURWXadr3EJV2qW-8XFd7Uw7s";
+const sheetDeviceId = "d" + Math.random().toString(36).slice(2, 9);
+let sheetTimer = null;
+let sheetBusy = false;
+let sheetImportsListenRun = -1;
+let sheetImportsLoaded = false;
+let sheetLocalImports = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("ws_sheet_imports") || "{}") || {};
+  } catch {
+    return {};
+  }
+})();
+const sheetStatus = { last: 0, rows: 0, newCount: 0, error: "", skipped: [] };
+
+function sheetCfg() {
+  const c = window.SHEET_SYNC || {};
+  let ov = {};
+  try {
+    ov = JSON.parse(localStorage.getItem("ws_sheet_cfg") || "{}") || {};
+  } catch {}
+  return { id: ov.id || c.id || SHEET_DEFAULT_ID, gid: ov.gid || c.gid || "", intervalSec: Math.max(10, c.intervalSec || 20) };
+}
+
+function sheetSyncEnabled() {
+  try {
+    return localStorage.getItem("ws_sheet_sync") !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cur = "";
+  let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else q = false;
+      } else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") {
+      row.push(cur);
+      cur = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cur);
+      cur = "";
+      if (row.some((x) => x !== "")) rows.push(row);
+      row = [];
+    } else cur += c;
+  }
+  row.push(cur);
+  if (row.some((x) => x !== "")) rows.push(row);
+  return rows;
+}
+
+async function fetchSheetCsv() {
+  const { id, gid } = sheetCfg();
+  const g = gid ? `&gid=${encodeURIComponent(gid)}` : "";
+  const urls = [
+    `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv${g}&headers=1&_=${Date.now()}`,
+    `https://docs.google.com/spreadsheets/d/${id}/export?format=csv${g}&_=${Date.now()}`
+  ];
+  for (const u of urls) {
+    try {
+      const r = await withTimeout(fetch(u, { cache: "no-store" }), 12000, "Sheet");
+      if (!r.ok) continue;
+      const t = await r.text();
+      if (t && !/^\s*<(!doctype|html)/i.test(t)) return t;
+    } catch {}
+  }
+  throw new Error("Can't read the sheet — share it as “Anyone with the link: Viewer”.");
+}
+
+const sheetClean = (v, max = 120) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
+const sheetDigits = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+const sheetId = (v) => String(v || "").toLowerCase().replace(/\s+/g, "");
+
+function specialistKey(v) {
+  const t = String(v || "").toLowerCase();
+  if (t.includes("player 1") || t.includes("captain")) return "p1";
+  if (t.includes("player 2")) return "p2";
+  if (t.includes("player 3")) return "p3";
+  return "";
+}
+
+function rowsToRegistrations(csvText) {
+  const rows = parseCsv(csvText);
+  if (rows.length < 2) return [];
+  const H = rows[0].map((h) => String(h).toLowerCase().replace(/\s+/g, " ").trim());
+  const f = (pred) => H.findIndex(pred);
+  const C = {
+    ts: f((h) => h === "timestamp"),
+    email: f((h) => h.startsWith("email")),
+    type: f((h) => h.startsWith("how are you registering")),
+    sqName: f((h) => h.startsWith("squad name")),
+    capName: f((h) => h.startsWith("captain full name")),
+    capId: f((h) => h.startsWith("captain guc")),
+    capPhone: f((h) => h.startsWith("captain whatsapp")),
+    capFac: f((h) => h.startsWith("captain faculty")),
+    p2n: f((h) => h.startsWith("player 2 full")),
+    p2i: f((h) => h.startsWith("player 2 guc")),
+    p2p: f((h) => h.startsWith("player 2 whatsapp")),
+    p3n: f((h) => h.startsWith("player 3 full")),
+    p3i: f((h) => h.startsWith("player 3 guc")),
+    p3p: f((h) => h.startsWith("player 3 whatsapp")),
+    z1: f((h) => h.startsWith("zone 1 specialist")),
+    z2: f((h) => h.startsWith("zone 2 specialist")),
+    z3: f((h) => h.startsWith("zone 3 specialist")),
+    slot: f((h) => h.startsWith("preferred qualifying window")),
+    prefName: f((h) => h.startsWith("preferred squad name")),
+    d1n: f((h) => h.startsWith("duo player 1 full")),
+    d1i: f((h) => h.startsWith("duo player 1 guc")),
+    d1p: f((h) => h.startsWith("duo player 1 whatsapp")),
+    d1z: f((h) => h.startsWith("duo player 1 preferred zone")),
+    d2n: f((h) => h.startsWith("duo player 2 full")),
+    d2i: f((h) => h.startsWith("duo player 2 guc")),
+    d2p: f((h) => h.startsWith("duo player 2 whatsapp")),
+    d2z: f((h) => h.startsWith("duo player 2 preferred zone")),
+    dSlot: f((h) => h.startsWith("duo preferred qualifying")),
+    sn: f((h) => h.startsWith("solo player full")),
+    si: f((h) => h.startsWith("solo player guc")),
+    sp: f((h) => h.startsWith("solo player whatsapp")),
+    sf: f((h) => h.startsWith("solo player faculty")),
+    sz: f((h) => h.startsWith("which zone fits")),
+    sSlot: f((h) => h.startsWith("solo preferred qualifying"))
+  };
+  const out = [];
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    const g = (k, max) => (C[k] >= 0 ? sheetClean(row[C[k]], max) : "");
+    const typeText = g("type", 200).toLowerCase();
+    const kind = typeText.startsWith("trio") ? "Trio" : typeText.startsWith("duo") ? "Duo" : typeText.startsWith("solo") ? "Solo" : "";
+    if (!kind) continue;
+    const base = {
+      status: "Waiting",
+      lane: "",
+      lastLane: "",
+      callNonce: 0,
+      z1: 0,
+      z2: 0,
+      z3: 0,
+      bonus: 0,
+      total: 0,
+      rawInputs: {},
+      source: "sheet",
+      email: g("email"),
+      sheetRegisteredAt: g("ts")
+    };
+    let draft;
+    if (kind === "Trio") {
+      const captain = g("capName");
+      const p2 = g("p2n");
+      const p3 = g("p3n");
+      if (!captain) continue;
+      const prefs = {};
+      [["z1", "z1"], ["z2", "z2"], ["z3", "z3"]].forEach(([k, col]) => {
+        const v = specialistKey(g(col));
+        if (v) prefs[k] = v;
+      });
+      draft = {
+        ...base,
+        name: g("sqName") || `${captain}'s squad`,
+        captain,
+        captainId: g("capId", 40),
+        phone: g("capPhone", 40),
+        faculty: g("capFac"),
+        size: "Trio",
+        teammate2: { name: p2, phone: g("p2p", 40), id: g("p2i", 40) },
+        teammate3: { name: p3, phone: g("p3p", 40), id: g("p3i", 40) },
+        members: [p2, p3].filter(Boolean).join(", "),
+        ...parseSlot(g("slot")),
+        ...(Object.keys(prefs).length ? { zonePrefs: prefs } : {})
+      };
+    } else if (kind === "Duo") {
+      const captain = g("d1n");
+      const p2 = g("d2n");
+      if (!captain) continue;
+      draft = {
+        ...base,
+        name: g("prefName") || `${captain.split(" ")[0]} & ${(p2 || "partner").split(" ")[0]}`,
+        captain,
+        captainId: g("d1i", 40),
+        phone: g("d1p", 40),
+        size: "Duo",
+        teammate2: { name: p2, phone: g("d2p", 40), id: g("d2i", 40) },
+        teammate3: { name: "", phone: "" },
+        members: p2,
+        zoneNote: [g("d1z") && `${captain.split(" ")[0]}: ${g("d1z")}`, g("d2z") && `${(p2 || "P2").split(" ")[0]}: ${g("d2z")}`].filter(Boolean).join(" · "),
+        ...parseSlot(g("dSlot"))
+      };
+    } else {
+      const captain = g("sn");
+      if (!captain) continue;
+      draft = {
+        ...base,
+        name: `${captain} (Solo)`,
+        captain,
+        captainId: g("si", 40),
+        phone: g("sp", 40),
+        faculty: g("sf"),
+        size: "Solo",
+        teammate2: { name: "", phone: "" },
+        teammate3: { name: "", phone: "" },
+        members: "",
+        zoneNote: g("sz"),
+        ...parseSlot(g("sSlot"))
+      };
+    }
+    draft.name = sheetClean(draft.name, 100) || draft.captain;
+    const key = "r" + hashStr([g("ts"), g("email"), kind, draft.captain, draft.phone].join("|"));
+    draft.sheetKey = key;
+    out.push({ key, kind, draft });
+  }
+  return out;
+}
+
+function sheetFindDuplicate(draft) {
+  const ids = new Set();
+  const phones = new Set();
+  [draft.captainId, draft.teammate2 && draft.teammate2.id, draft.teammate3 && draft.teammate3.id].forEach((v) => sheetId(v) && ids.add(sheetId(v)));
+  [draft.phone, draft.teammate2 && draft.teammate2.phone, draft.teammate3 && draft.teammate3.phone].forEach((v) => sheetDigits(v).length >= 8 && phones.add(sheetDigits(v)));
+  return Object.values(state.squads || {}).find((s) => {
+    const sid = [s.captainId, s.teammate2 && s.teammate2.id, s.teammate3 && s.teammate3.id].map(sheetId).filter(Boolean);
+    const sph = [s.phone, s.teammate2 && s.teammate2.phone, s.teammate3 && s.teammate3.phone].map(sheetDigits).filter((x) => x.length >= 8);
+    return sid.some((x) => ids.has(x)) || sph.some((x) => phones.has(x));
+  });
+}
+
+function ensureSheetImportsListener() {
+  if (!db || sheetImportsListenRun === fbRunId) return;
+  sheetImportsListenRun = fbRunId;
+  sheetImportsLoaded = false;
+  fbListen("sheetImports", (snap) => {
+    state.sheetImports = snap.val() || {};
+    sheetImportsLoaded = true;
+    renderSheetSync();
+  });
+}
+
+function sheetKnown(key) {
+  return db ? (state.sheetImports || {})[key] : sheetLocalImports[key];
+}
+
+async function syncSheetNow(manual) {
+  if (sheetBusy) return;
+  if (db && !sheetImportsLoaded) {
+    ensureSheetImportsListener();
+    if (!manual) return;
+  }
+  sheetBusy = true;
+  sheetStatus.error = "";
+  renderSheetSync();
+  let created = 0;
+  try {
+    const csv = await fetchSheetCsv();
+    const regs = rowsToRegistrations(csv);
+    sheetStatus.rows = regs.length;
+    for (const reg of regs) {
+      const known = sheetKnown(reg.key);
+      if (known && !(known.state === "claimed" && getNowMs() - (known.at || 0) > 90000)) continue;
+
+      if (db) {
+        const claim = { state: "claimed", at: getNowMs(), by: sheetDeviceId };
+        const res = await db.ref("sheetImports/" + reg.key).transaction((cur) =>
+          !cur || (cur.state === "claimed" && getNowMs() - (cur.at || 0) > 90000) ? claim : undefined
+        );
+        if (!res.committed) continue;
+      }
+      const dup = sheetFindDuplicate(reg.draft);
+      if (dup) {
+        const rec = { state: "duplicate", of: dup.id, name: reg.draft.name, at: getNowMs() };
+        sheetStatus.skipped.unshift(`${reg.draft.name} — already registered as ${dup.id} (${dup.name})`);
+        if (db) await db.ref("sheetImports/" + reg.key).set(rec);
+        else sheetLocalImports[reg.key] = rec;
+        continue;
+      }
+      try {
+        const sq = await createSquadRecord(reg.draft);
+        const rec = { state: "done", squadId: sq.id, name: reg.draft.name, at: getNowMs() };
+        if (db) await db.ref("sheetImports/" + reg.key).set(rec);
+        else sheetLocalImports[reg.key] = rec;
+        created++;
+      } catch (err) {
+        if (db) await db.ref("sheetImports/" + reg.key).remove().catch(() => {});
+        throw err;
+      }
+    }
+    if (!db) {
+      try {
+        localStorage.setItem("ws_sheet_imports", JSON.stringify(sheetLocalImports));
+      } catch {}
+    }
+    sheetStatus.last = Date.now();
+    sheetStatus.newCount += created;
+    if (created > 0) {
+      await autoPairWaitingSolosAndDuos();
+      saveLocalState();
+      refreshAllViews();
+      showToast(`📥 ${created} new sign-up${created > 1 ? "s" : ""} added from the Google Sheet`);
+    }
+  } catch (err) {
+    sheetStatus.error = (err && err.message) || String(err);
+  } finally {
+    sheetBusy = false;
+    renderSheetSync();
+  }
+}
+
+function startSheetSync() {
+  if (sheetTimer || !sheetSyncEnabled()) return;
+  ensureSheetImportsListener();
+  syncSheetNow();
+  sheetTimer = setInterval(() => syncSheetNow(), sheetCfg().intervalSec * 1000);
+  renderSheetSync();
+}
+
+function stopSheetSync() {
+  clearInterval(sheetTimer);
+  sheetTimer = null;
+  renderSheetSync();
+}
+
+function toggleSheetSync() {
+  const on = sheetSyncEnabled();
+  try {
+    localStorage.setItem("ws_sheet_sync", on ? "off" : "on");
+  } catch {}
+  if (on) stopSheetSync();
+  else startSheetSync();
+  renderSheetSync();
+}
+
+function saveSheetUrl() {
+  const v = ($("sheetUrlInput")?.value || "").trim();
+  const m = /\/d\/([A-Za-z0-9_-]+)/.exec(v) || /^([A-Za-z0-9_-]{25,})$/.exec(v);
+  if (!m) {
+    showToast("⚠️ Paste the full Google Sheet link.");
+    return;
+  }
+  const gid = (/[#&?]gid=(\d+)/.exec(v) || [])[1] || "";
+  try {
+    localStorage.setItem("ws_sheet_cfg", JSON.stringify({ id: m[1], gid }));
+  } catch {}
+  showToast("✅ Sheet link saved — syncing…");
+  syncSheetNow(true);
+}
+
+function renderSheetSync() {
+  const imports = db ? state.sheetImports || {} : sheetLocalImports;
+  const done = Object.values(imports).filter((x) => x && x.state === "done").length;
+  const dups = Object.values(imports).filter((x) => x && x.state === "duplicate").length;
+  const on = sheetSyncEnabled();
+  const t = sheetStatus.last ? new Date(sheetStatus.last).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—";
+  const line = sheetStatus.error
+    ? `⚠️ ${sheetStatus.error}`
+    : !on
+    ? "⏸ Sheet sync is OFF on this device"
+    : sheetBusy
+    ? "🔄 Checking the sign-up sheet…"
+    : `📥 Sheet sync live · last check ${t} · ${done} imported${dups ? " · " + dups + " duplicate(s) skipped" : ""}`;
+  const badge = $("sheetSyncBadge");
+  if (badge) {
+    badge.textContent = line;
+    badge.className = "sheet-badge" + (sheetStatus.error ? " err" : on ? " live" : "");
+  }
+  const panel = $("sheetSyncPanel");
+  if (panel) {
+    const cfg = sheetCfg();
+    panel.innerHTML = `<div class="sheet-line ${sheetStatus.error ? "err" : ""}">${escapeHtml(line)}</div>
+      <div class="admin-actions" style="margin:8px 0;">
+        <button class="btn btn-primary btn-sm" onclick="syncSheetNow(true)">🔄 Sync now</button>
+        <button class="btn btn-outline btn-sm" onclick="toggleSheetSync()">${on ? "⏸ Turn off" : "▶ Turn on"}</button>
+        <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(cfg.id)}/edit">Open sheet ↗</a>
+      </div>
+      <div style="display:flex;gap:8px;"><input id="sheetUrlInput" class="form-control" placeholder="Paste a different sheet link…" style="flex:1;padding:7px 10px;font-size:0.82rem;" /><button class="btn btn-outline btn-sm" onclick="saveSheetUrl()">Use</button></div>
+      ${
+        sheetStatus.skipped.length
+          ? `<div class="sheet-skipped"><b>Skipped duplicates (this session):</b><br>${sheetStatus.skipped.slice(0, 8).map(escapeHtml).join("<br>")}</div>`
+          : ""
+      }`;
+  }
+}
+
+/* ==========================================================================
+   TRIVIA MANAGER (Admin → Trivia): review, edit, hide, add pictures
+   ========================================================================== */
+const TM_PAGE = 12;
+let tm = { q: "", cat: "", show: "all", page: 0 };
+let tmFiltered = [];
+
+function z1ImageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Couldn't read that file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("That doesn't look like an image."));
+      img.onload = () => {
+        let max = 1100;
+        let quality = 0.78;
+        let out = "";
+        for (let tries = 0; tries < 6; tries++) {
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL("image/jpeg", quality);
+          if (out.length < 350000) break;
+          max = Math.round(max * 0.78);
+          quality = Math.max(0.5, quality - 0.08);
+        }
+        resolve(out);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function z1SaveImageFile(id, file) {
+  try {
+    const url = await z1ImageFromFile(file);
+    await setZ1Image(id, url);
+    showToast("🖼️ Picture saved.");
+    return true;
+  } catch (err) {
+    showToast("⚠️ " + ((err && err.message) || err));
+    return false;
+  }
+}
+
+function tmFilterList() {
+  const list = z1List();
+  const q = tm.q.trim().toLowerCase();
+  tmFiltered = [];
+  list.forEach((it, idx) => {
+    const id = z1Qid(it);
+    if (tm.cat && it.cat !== tm.cat) return;
+    if (q && !(String(it.q) + " " + String(it.a)).toLowerCase().includes(q)) return;
+    const pic = z1PicFor(it);
+    if (tm.show === "hidden" && !it.hidden) return;
+    if (tm.show === "visible" && it.hidden) return;
+    if (tm.show === "nopic" && pic) return;
+    if (tm.show === "pic" && !pic) return;
+    if (tm.show === "edited" && !((state.zone1.edits || {})[id] || (state.zone1Images || {})[id])) return;
+    tmFiltered.push({ it, idx, id });
+  });
+}
+
+function tmSet(key, val) {
+  tm[key] = val;
+  tm.page = 0;
+  renderAdminTrivia();
+}
+
+function tmPage(d) {
+  const pages = Math.max(1, Math.ceil(tmFiltered.length / TM_PAGE));
+  tm.page = Math.min(pages - 1, Math.max(0, tm.page + d));
+  renderAdminTrivia();
+  $("adminPane-trivia")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderAdminTrivia() {
+  const host = $("tmList");
+  if (!host) return;
+  ensureZ1ImagesListener();
+  tmFilterList();
+  const list = z1List();
+  const cats = z1CategoriesAll();
+  const hiddenCount = list.filter((x) => x.hidden).length;
+  const picCount = list.filter((x) => z1PicFor(x)).length;
+  setText("tmStats", `${list.length} questions · ${list.length - hiddenCount} in play · ${hiddenCount} hidden · ${picCount} with pictures · showing ${tmFiltered.length}`);
+  const sel = $("tmCat");
+  if (sel) {
+    sel.innerHTML = `<option value="">All categories</option>` + cats.map((c) => `<option value="${escapeHtml(c)}" ${tm.cat === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+  }
+  const sh = $("tmShow");
+  if (sh) sh.value = tm.show;
+  const pages = Math.max(1, Math.ceil(tmFiltered.length / TM_PAGE));
+  tm.page = Math.min(tm.page, pages - 1);
+  const slice = tmFiltered.slice(tm.page * TM_PAGE, tm.page * TM_PAGE + TM_PAGE);
+  host.innerHTML = slice.length
+    ? slice
+        .map(({ it, idx, id }) => {
+          const pic = z1PicFor(it);
+          const edited = !!(state.zone1.edits || {})[id];
+          return `<div class="tm-row ${it.hidden ? "is-hidden" : ""}" id="tmRow_${id}">
+        <div class="tm-top">
+          <span class="admin-badge">#${idx + 1}</span>
+          <span class="tm-cat">${escapeHtml(it.cat || "No category")}</span>
+          ${it.hidden ? '<span class="tm-flag">Hidden — won\'t be asked</span>' : ""}${edited ? '<span class="tm-flag ed">edited</span>' : ""}
+        </div>
+        <div class="tm-body">
+          <div class="tm-text">
+            <textarea id="tmQ_${id}" class="form-control" rows="3" dir="auto" onchange="tmSave('${id}')" placeholder="Question">${escapeHtml(it.q)}</textarea>
+            <input id="tmA_${id}" class="form-control" dir="auto" onchange="tmSave('${id}')" placeholder="Answer" value="${escapeHtml(it.a)}" />
+            <input id="tmC_${id}" class="form-control" list="tmCatList" onchange="tmSave('${id}')" placeholder="Category" value="${escapeHtml(it.cat || "")}" />
+          </div>
+          <div class="tm-pic">
+            <div class="tm-drop" tabindex="0" id="tmDrop_${id}" onclick="document.getElementById('tmF_${id}').click()"
+                 ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')"
+                 ondrop="tmDrop(event,'${id}')" onpaste="tmPaste(event,'${id}')">
+              ${pic ? `<img src="${escapeHtml(pic)}" alt="" />` : `<div class="tm-drop-hint">📷<br>Click, drop or paste<br>a picture</div>`}
+            </div>
+            <input type="file" id="tmF_${id}" accept="image/*" style="display:none;" onchange="tmUpload('${id}', this)" />
+            <div class="tm-url"><input id="tmU_${id}" class="form-control" placeholder="…or image link" /><button class="btn btn-outline btn-xs" onclick="tmSetUrl('${id}')">Set</button></div>
+            ${pic ? `<button class="btn btn-ghost btn-xs" onclick="tmRemovePic('${id}')">🗑 Remove picture</button>` : ""}
+          </div>
+        </div>
+        <div class="tm-actions">
+          <button class="btn ${it.hidden ? "btn-green" : "btn-outline"} btn-xs" onclick="tmToggleHide('${id}')">${it.hidden ? "👁 Put back in play" : "🚫 Hide question"}</button>
+          <button class="btn btn-outline btn-xs" onclick="tmUseNow('${id}')">▶ Ask this now</button>
+          ${edited ? `<button class="btn btn-ghost btn-xs" onclick="tmResetEdit('${id}')">↺ Undo my edits</button>` : ""}
+        </div>
+      </div>`;
+        })
+        .join("") + `<datalist id="tmCatList">${cats.map((c) => `<option value="${escapeHtml(c)}">`).join("")}</datalist>`
+    : `<div style="text-align:center;color:var(--text-muted);padding:24px;">No questions match these filters.</div>`;
+  const pager = $("tmPager");
+  if (pager) {
+    pager.innerHTML = `<button class="btn btn-outline btn-sm" onclick="tmPage(-1)" ${tm.page === 0 ? "disabled" : ""}>← Prev</button>
+      <span>Page ${tm.page + 1} / ${pages}</span>
+      <button class="btn btn-outline btn-sm" onclick="tmPage(1)" ${tm.page >= pages - 1 ? "disabled" : ""}>Next →</button>`;
+  }
+}
+
+function z1CategoriesAll() {
+  return [...new Set(z1List().map((x) => x.cat).filter(Boolean))];
+}
+
+function tmBase(id) {
+  const base = state.zone1.questionsCustom && Array.isArray(state.zone1.questions) && state.zone1.questions.length ? state.zone1.questions : DEFAULT_Z1_QUESTIONS;
+  return base.find((x) => z1Qid(x) === id) || {};
+}
+
+async function tmSave(id) {
+  const q = ($("tmQ_" + id)?.value || "").trim();
+  const a = ($("tmA_" + id)?.value || "").trim();
+  const cat = ($("tmC_" + id)?.value || "").trim();
+  if (!q) {
+    showToast("⚠️ A question can't be empty.");
+    return;
+  }
+  const b = tmBase(id);
+  state.zone1.edits = state.zone1.edits || {};
+  const same = q === (b.q || "") && a === (b.a || "") && cat === (b.cat || "");
+  if (same) {
+    delete state.zone1.edits[id];
+    if (db) await db.ref("zone1/edits/" + id).remove();
+  } else {
+    state.zone1.edits[id] = { q, a, cat };
+    if (db) await db.ref("zone1/edits/" + id).set({ q, a, cat });
+  }
+  state.zone1.edits = { ...state.zone1.edits }; // new reference refreshes the cached list
+  saveLocalState();
+  showToast("✅ Saved");
+  renderAdminTrivia();
+  renderZone1RefereePanel();
+}
+
+async function tmResetEdit(id) {
+  state.zone1.edits = { ...(state.zone1.edits || {}) };
+  delete state.zone1.edits[id];
+  if (db) await db.ref("zone1/edits/" + id).remove();
+  saveLocalState();
+  renderAdminTrivia();
+  renderZone1RefereePanel();
+}
+
+async function tmToggleHide(id) {
+  const hidden = { ...(state.zone1.hidden || {}) };
+  if (hidden[id]) delete hidden[id];
+  else hidden[id] = true;
+  state.zone1.hidden = hidden;
+  saveLocalState();
+  if (db) {
+    if (hidden[id]) await db.ref("zone1/hidden/" + id).set(true);
+    else await db.ref("zone1/hidden/" + id).remove();
+  }
+  renderAdminTrivia();
+  renderZone1RefereePanel();
+}
+
+async function tmBulkHide(hide) {
+  if (!tmFiltered.length) return;
+  if (!confirm(`${hide ? "Hide" : "Put back"} all ${tmFiltered.length} questions in the current filter?`)) return;
+  const hidden = { ...(state.zone1.hidden || {}) };
+  const upd = {};
+  tmFiltered.forEach(({ id }) => {
+    if (hide) hidden[id] = true;
+    else delete hidden[id];
+    upd[id] = hide ? true : null;
+  });
+  state.zone1.hidden = hidden;
+  saveLocalState();
+  if (db) await db.ref("zone1/hidden").update(upd);
+  renderAdminTrivia();
+  renderZone1RefereePanel();
+}
+
+async function tmUseNow(id) {
+  const idx = z1List().findIndex((x) => z1Qid(x) === id);
+  if (idx < 0) return;
+  await z1GoTo(idx, true);
+  showToast("▶ That question is now live on the Zone 1 screens.");
+}
+
+async function tmUpload(id, input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  await z1SaveImageFile(id, f);
+  input.value = "";
+  renderAdminTrivia();
+}
+
+async function tmDrop(ev, id) {
+  ev.preventDefault();
+  ev.currentTarget.classList.remove("over");
+  const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+  if (f && /^image\//.test(f.type)) {
+    await z1SaveImageFile(id, f);
+    renderAdminTrivia();
+  }
+}
+
+async function tmPaste(ev, id) {
+  const items = (ev.clipboardData && ev.clipboardData.items) || [];
+  for (const it of items) {
+    if (it.type && it.type.startsWith("image/")) {
+      ev.preventDefault();
+      await z1SaveImageFile(id, it.getAsFile());
+      renderAdminTrivia();
+      return;
+    }
+  }
+}
+
+async function tmSetUrl(id) {
+  const url = ($("tmU_" + id)?.value || "").trim();
+  if (!/^https?:\/\//i.test(url)) {
+    showToast("⚠️ Paste a full image link starting with http(s)://");
+    return;
+  }
+  await setZ1Image(id, url);
+  renderAdminTrivia();
+}
+
+async function tmRemovePic(id) {
+  const it = tmBase(id);
+  await setZ1Image(id, it && it.img && !(state.zone1Images || {})[id] ? "-" : null);
+  renderAdminTrivia();
+}
+
+// Paste a screenshot / copied image straight onto the live Zone 1 question (referee or scorer screen).
+document.addEventListener("paste", async (ev) => {
+  const active = document.querySelector(".screen.active");
+  if (!active || !["station-referee", "station-zone1"].includes(active.id)) return;
+  if (/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) return;
+  const items = (ev.clipboardData && ev.clipboardData.items) || [];
+  for (const it of items) {
+    if (it.type && it.type.startsWith("image/")) {
+      ev.preventDefault();
+      await z1SaveImageFile(z1Qid(z1CurrentItem()), it.getAsFile());
+      return;
+    }
+  }
+});
+
+
 Object.assign(window, {
+  setQmSlotFilter,
+  toggleQmSlotSort,
+  syncSheetNow,
+  toggleSheetSync,
+  saveSheetUrl,
+  tmSet,
+  tmPage,
+  tmSave,
+  tmResetEdit,
+  tmToggleHide,
+  tmBulkHide,
+  tmUseNow,
+  tmUpload,
+  tmDrop,
+  tmPaste,
+  tmSetUrl,
+  tmRemovePic,
+  renderAdminTrivia,
+  renderSheetSync,
   goHome,
   showScreen,
   openMyTicket,
