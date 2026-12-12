@@ -331,6 +331,7 @@
         🔒 Zone 1 and Zone 3 unlock for the right player once your squad is called to a lane, the lineup is confirmed, and the 2:00 clock is running.
       </div>
 
+      <div id="ticketSlotBox" class="rank-box" style="display:none;"></div>
       <div id="ticketRankBox" class="rank-box" style="display:none;"></div>
 
       <!-- Who am I + zone assignments (set by the Queue Marshal) -->
@@ -605,6 +606,8 @@
           </div>
           <input type="text" id="qmSearchInput" class="form-control" style="max-width:210px;padding:7px 11px;font-size:0.84rem;" placeholder="Filter waiting squad..." oninput="renderQueueMarshalList()" />
         </div>
+        <div id="sheetSyncBadge" class="sheet-badge"></div>
+        <div id="qmSlotChips" class="cat-chips" style="display:none;"></div>
         <div id="qmSquadList"></div>
       </div>
     </section>
@@ -1326,6 +1329,7 @@
         <button class="admin-tab" data-tab="arena" onclick="setAdminTab('arena')">🏟️ Arena</button>
         <button class="admin-tab" data-tab="squads" onclick="setAdminTab('squads')">👥 Squads</button>
         <button class="admin-tab" data-tab="content" onclick="setAdminTab('content')">📝 Event Content</button>
+        <button class="admin-tab" data-tab="trivia" onclick="setAdminTab('trivia')">🧠 Trivia</button>
         <button class="admin-tab" data-tab="data" onclick="setAdminTab('data')">🛠 Data &amp; Backend</button>
       </div>
 
@@ -1358,6 +1362,7 @@
             <button class="btn btn-primary btn-sm" onclick="adminCallNext()">📣 Call Next Squad</button>
             <button class="btn btn-green btn-sm" onclick="finishActiveMatch()">✅ Finish Active Match</button>
             <button class="btn btn-outline btn-sm" onclick="runManualAutoPair()">🤝 Auto-pair Solos &amp; Duos</button>
+            <button class="btn btn-ghost btn-sm" onclick="runManualAutoPair(true)" title="Pair even when preferred slots differ">🤝 Pair ignoring slots</button>
           </div>
           <div class="admin-actions" id="adminQueueFilters" style="margin-bottom:10px;"></div>
           <input type="text" id="adminQueueSearch" class="form-control" placeholder="Search by squad, captain, phone or ID…" oninput="renderAdminQueue()" />
@@ -1531,7 +1536,39 @@
       </div>
 
       <!-- TAB: DATA & BACKEND -->
+      <!-- TAB: TRIVIA MANAGER -->
+      <div class="admin-pane" id="adminPane-trivia">
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:4px;">🧠 Zone 1 Question Manager</h2>
+          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:10px;">Search, fix typos, <b>hide</b> questions you don't want asked, and add pictures by clicking, dropping or pasting (Ctrl+V) on the picture box. Everything saves instantly and goes live on all devices.</p>
+          <div class="tm-filters">
+            <input id="tmSearch" class="form-control" placeholder="🔎 Search question or answer…" oninput="tmSet('q', this.value)" />
+            <select id="tmCat" class="form-control" onchange="tmSet('cat', this.value)"></select>
+            <select id="tmShow" class="form-control" onchange="tmSet('show', this.value)">
+              <option value="all">Show: everything</option>
+              <option value="visible">Only in play</option>
+              <option value="hidden">Only hidden</option>
+              <option value="nopic">Without picture</option>
+              <option value="pic">With picture</option>
+              <option value="edited">Edited / has my picture</option>
+            </select>
+          </div>
+          <div id="tmStats" style="font-size:0.78rem;color:var(--text-muted);margin:8px 0;"></div>
+          <div class="admin-actions" style="margin-bottom:10px;">
+            <button class="btn btn-outline btn-xs" onclick="tmBulkHide(true)">🚫 Hide all in this filter</button>
+            <button class="btn btn-outline btn-xs" onclick="tmBulkHide(false)">👁 Put all in this filter back</button>
+          </div>
+          <div id="tmList"></div>
+          <div id="tmPager" class="tm-pager"></div>
+        </div>
+      </div>
+
       <div class="admin-pane" id="adminPane-data">
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:6px;">📥 Google Sheet sign-ups</h2>
+          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:8px;">New Form responses are added to the queue automatically (squads, duos, solos + preferred slot). Runs while a Queue Marshal or Admin screen is open. The sheet must be shared as “Anyone with the link: Viewer”.</p>
+          <div id="sheetSyncPanel"></div>
+        </div>
         <div class="card">
           <h2 class="section-title" style="margin-bottom:10px;">💾 Backup &amp; Restore</h2>
           <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:10px;">
