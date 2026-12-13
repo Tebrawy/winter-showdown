@@ -3069,6 +3069,11 @@ async function resetAllEventData() {
     return;
   }
   state.squads = {};
+  state.sheetImports = {};
+  sheetLocalImports = {};
+  try {
+    localStorage.removeItem("ws_sheet_imports");
+  } catch {}
   state.timer = { durationSec: 120, remainingSec: 120, running: false, endTime: 0 };
   state.zone1.currentQIndex = 0;
   state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
@@ -3077,6 +3082,7 @@ async function resetAllEventData() {
   refreshAllViews();
   if (db) {
     await db.ref("squads").remove();
+    await db.ref("sheetImports").remove();
     await db.ref("timer").set(state.timer);
     await db.ref("zone1").update({
       currentQIndex: 0,
@@ -4388,9 +4394,9 @@ function sheetCfg() {
 
 function sheetSyncEnabled() {
   try {
-    return localStorage.getItem("ws_sheet_sync") !== "off";
+    return localStorage.getItem("ws_sheet_sync") === "on";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -4702,6 +4708,19 @@ function toggleSheetSync() {
   renderSheetSync();
 }
 
+async function forgetSheetImports() {
+  if (!confirm("Forget which sheet rows were already imported?\nThe next import will add EVERY row from the sheet again (duplicates of squads already here are still skipped).")) return;
+  sheetLocalImports = {};
+  try {
+    localStorage.removeItem("ws_sheet_imports");
+  } catch {}
+  state.sheetImports = {};
+  sheetStatus.skipped = [];
+  if (db) await db.ref("sheetImports").remove();
+  renderSheetSync();
+  showToast("↺ Import history cleared.");
+}
+
 function saveSheetUrl() {
   const v = ($("sheetUrlInput")?.value || "").trim();
   const m = /\/d\/([A-Za-z0-9_-]+)/.exec(v) || /^([A-Za-z0-9_-]{25,})$/.exec(v);
@@ -4726,7 +4745,7 @@ function renderSheetSync() {
   const line = sheetStatus.error
     ? `⚠️ ${sheetStatus.error}`
     : !on
-    ? "⏸ Sheet sync is OFF on this device"
+    ? "⏸ Auto-sync is OFF — nothing is imported until you press “Import from sheet”"
     : sheetBusy
     ? "🔄 Checking the sign-up sheet…"
     : `📥 Sheet sync live · last check ${t} · ${done} imported${dups ? " · " + dups + " duplicate(s) skipped" : ""}`;
@@ -4740,8 +4759,9 @@ function renderSheetSync() {
     const cfg = sheetCfg();
     panel.innerHTML = `<div class="sheet-line ${sheetStatus.error ? "err" : ""}">${escapeHtml(line)}</div>
       <div class="admin-actions" style="margin:8px 0;">
-        <button class="btn btn-primary btn-sm" onclick="syncSheetNow(true)">🔄 Sync now</button>
-        <button class="btn btn-outline btn-sm" onclick="toggleSheetSync()">${on ? "⏸ Turn off" : "▶ Turn on"}</button>
+        <button class="btn btn-primary btn-sm" onclick="syncSheetNow(true)">📥 Import from sheet</button>
+        <button class="btn btn-outline btn-sm" onclick="toggleSheetSync()">${on ? "⏸ Turn auto-sync off" : "▶ Turn auto-sync on"}</button>
+        <button class="btn btn-ghost btn-sm" onclick="forgetSheetImports()">↺ Forget imports</button>
         <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(cfg.id)}/edit">Open sheet ↗</a>
       </div>
       <div style="display:flex;gap:8px;"><input id="sheetUrlInput" class="form-control" placeholder="Paste a different sheet link…" style="flex:1;padding:7px 10px;font-size:0.82rem;" /><button class="btn btn-outline btn-sm" onclick="saveSheetUrl()">Use</button></div>
@@ -5048,6 +5068,7 @@ Object.assign(window, {
   toggleQmSlotSort,
   syncSheetNow,
   toggleSheetSync,
+  forgetSheetImports,
   saveSheetUrl,
   tmSet,
   tmPage,
