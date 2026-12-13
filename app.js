@@ -1307,7 +1307,10 @@ function switchStaffStation(role, fromHub) {
 async function unlockSelectedStation() {
   const pin = ($("staffPinInput")?.value || "").trim();
   const email = ($("staffEmailInput")?.value || "").trim();
-  const validPins = Array.isArray(window.STAFF_PINS) ? window.STAFF_PINS : ["2026", "1617", "IEEE26"];
+  const P = window.STATION_PINS || {};
+  const adminPin = String(P.admin || "ADMIN-2026");
+  const rolePin = selectedStaffRole === "admin" || selectedStaffRole === "superadmin" ? adminPin : String(P[selectedStaffRole] || adminPin);
+  const validPins = [rolePin, adminPin]; // the Admin PIN opens every station
 
   if (!pin) {
     showToast("Enter the Staff PIN.");
@@ -1322,7 +1325,7 @@ async function unlockSelectedStation() {
       return;
     }
   } else if (!validPins.includes(pin)) {
-    showToast("❌ Incorrect Staff PIN.");
+    showToast("❌ Incorrect PIN for this station.");
     return;
   }
 
