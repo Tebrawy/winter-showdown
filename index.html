@@ -607,6 +607,7 @@
           <input type="text" id="qmSearchInput" class="form-control" style="max-width:210px;padding:7px 11px;font-size:0.84rem;" placeholder="Filter waiting squad..." oninput="renderQueueMarshalList()" />
         </div>
         <div id="sheetSyncBadge" class="sheet-badge"></div>
+        <button class="btn btn-outline btn-sm" style="margin-bottom:8px;" onclick="syncSheetNow(true)">📥 Import from sheet</button>
         <div id="qmSlotChips" class="cat-chips" style="display:none;"></div>
         <div id="qmSquadList"></div>
       </div>
@@ -1566,7 +1567,7 @@
       <div class="admin-pane" id="adminPane-data">
         <div class="card">
           <h2 class="section-title" style="margin-bottom:6px;">📥 Google Sheet sign-ups</h2>
-          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:8px;">New Form responses are added to the queue automatically (squads, duos, solos + preferred slot). Runs while a Queue Marshal or Admin screen is open. The sheet must be shared as “Anyone with the link: Viewer”.</p>
+          <p style="font-size:0.83rem;color:var(--text-secondary);margin-bottom:8px;">Press <b>Import from sheet</b> to add new Form responses to the queue (squads, duos, solos + preferred slot). It only reads the sheet — it never changes it — and nothing is imported unless you press the button (or turn auto-sync on). The sheet must be shared as “Anyone with the link: Viewer”.</p>
           <div id="sheetSyncPanel"></div>
         </div>
         <div class="card">
