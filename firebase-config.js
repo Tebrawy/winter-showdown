@@ -19,4 +19,13 @@ window.DEFAULT_FIREBASE_CONFIG = {
   appId: "1:844508421256:web:5f613ba337afdf1bbc533d",
 };
 
-window.STAFF_PINS = ["2026", "1617", "IEEE26"];
+// One PIN per station. The ADMIN PIN opens EVERY station (and the Admin Hub / Event Lead Panel).
+// Change these values, then upload this file. Keep them secret from players.
+window.STATION_PINS = {
+  admin: "T#226306",   // opens everything
+  queue: "QUEUE-26",     // Queue Marshal
+  referee: "REF-26",     // Referee / MC
+  zone1: "ZONE1-26",     // Zone 1 Live Scorer
+  zone2: "ZONE2-26",     // Zone 2 Referee
+  scorekeeper: "SCORE-26" // Match Scorekeeper
+};
