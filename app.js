@@ -1078,6 +1078,7 @@ function renderMyTicket() {
     );
     if (z1Panel) z1Panel.style.display = "block";
     if (lockedNotice) lockedNotice.style.display = "none";
+    renderTicketQPic();
     syncTicketBuzzerButton(sq);
   } else if (sq.status === "OnDeck") {
     if (pill) {
@@ -1088,6 +1089,7 @@ function renderMyTicket() {
     setText("callBannerHeadline", "GET READY — YOU’RE ON DECK!");
     setText("callBannerSub", "Head toward the staging area. You'll be called to a lane soon.");
     if (z1Panel) z1Panel.style.display = "none";
+    ticketPicUnwatch();
     if (lockedNotice) lockedNotice.style.display = "block";
   } else if (sq.status === "Finished" || sq.status === "Scored") {
     if (pill) {
@@ -1096,11 +1098,13 @@ function renderMyTicket() {
     }
     if (banner) banner.classList.remove("visible");
     if (z1Panel) z1Panel.style.display = "none";
+    ticketPicUnwatch();
     if (lockedNotice) lockedNotice.style.display = "block";
   } else {
     if (pill) pill.textContent = "Waiting in Queue";
     if (banner) banner.classList.remove("visible");
     if (z1Panel) z1Panel.style.display = "none";
+    ticketPicUnwatch();
     if (lockedNotice) lockedNotice.style.display = "block";
   }
 
@@ -1126,6 +1130,56 @@ function renderMyTicket() {
   setText("tScoreZ2", sq.z2 || 0);
   setText("tScoreZ3", sq.z3 || 0);
   setText("tScoreTotal", sq.total || 0);
+}
+
+/* Picture of the live Zone 1 question, shown above the buzzer to squads in Lane A / Lane B.
+   Only the CURRENT question's picture is fetched, so player phones never download the whole picture set. */
+let ticketPicWatch = { id: "", off: null };
+function ticketPicUnwatch() {
+  if (ticketPicWatch.off) {
+    try {
+      ticketPicWatch.off();
+    } catch {}
+  }
+  ticketPicWatch = { id: "", off: null };
+}
+
+function renderTicketQPic() {
+  const box = $("ticketQPic");
+  const img = $("ticketQPicImg");
+  if (!box || !img) return;
+  const item = z1CurrentItem();
+  const id = item ? z1Qid(item) : "";
+  if (db && id && ticketPicWatch.id !== id) {
+    ticketPicUnwatch();
+    try {
+      const ref = db.ref("zone1Images/" + id);
+      const cb = (snap) => {
+        state.zone1Images = state.zone1Images || {};
+        if (snap.exists()) state.zone1Images[id] = snap.val();
+        else delete state.zone1Images[id];
+        renderTicketQPic();
+      };
+      ref.on("value", cb, () => {});
+      ticketPicWatch = { id, off: () => ref.off("value", cb) };
+    } catch {}
+  }
+  const shown = !!item && state.zone1.revealed !== false;
+  const pic = shown ? z1PicFor(item) : "";
+  const vis = shown && item.vis ? String(item.vis) : "";
+  const visEl = $("ticketQVis");
+  if (visEl) {
+    visEl.textContent = vis;
+    visEl.style.display = vis ? "block" : "none";
+  }
+  if (pic) {
+    if (img.getAttribute("src") !== pic) img.src = pic;
+    img.style.display = "";
+  } else {
+    img.removeAttribute("src");
+    img.style.display = "none";
+  }
+  box.style.display = pic || vis ? "block" : "none";
 }
 
 function syncTicketBuzzerButton(sq) {
@@ -3168,7 +3222,7 @@ function z1List() {
   const out = src.map((it) => {
     const id = z1Qid(it);
     const e = edits[id];
-    const o = e && typeof e === "object" ? { ...it, q: e.q || it.q, a: e.a != null ? e.a : it.a, cat: e.cat != null ? e.cat : it.cat } : { ...it };
+    const o = e && typeof e === "object" ? { ...it, q: e.q || it.q, a: e.a != null ? e.a : it.a, cat: e.cat != null ? e.cat : it.cat, vis: e.vis != null ? e.vis : it.vis } : { ...it };
     o.hidden = !!hidden[id];
     return o;
   });
@@ -4894,6 +4948,7 @@ function renderAdminTrivia() {
             <textarea id="tmQ_${id}" class="form-control" rows="3" dir="auto" onchange="tmSave('${id}')" placeholder="Question">${escapeHtml(it.q)}</textarea>
             <input id="tmA_${id}" class="form-control" dir="auto" onchange="tmSave('${id}')" placeholder="Answer" value="${escapeHtml(it.a)}" />
             <input id="tmC_${id}" class="form-control" list="tmCatList" onchange="tmSave('${id}')" placeholder="Category" value="${escapeHtml(it.cat || "")}" />
+            <input id="tmV_${id}" class="form-control" dir="auto" onchange="tmSave('${id}')" placeholder="📱 Text to show on players' phones (letters, a word…) — optional" value="${escapeHtml(it.vis || "")}" />
           </div>
           <div class="tm-pic">
             <div class="tm-drop" tabindex="0" id="tmDrop_${id}" onclick="document.getElementById('tmF_${id}').click()"
@@ -4936,19 +4991,20 @@ async function tmSave(id) {
   const q = ($("tmQ_" + id)?.value || "").trim();
   const a = ($("tmA_" + id)?.value || "").trim();
   const cat = ($("tmC_" + id)?.value || "").trim();
+  const vis = ($("tmV_" + id)?.value || "").trim();
   if (!q) {
     showToast("⚠️ A question can't be empty.");
     return;
   }
   const b = tmBase(id);
   state.zone1.edits = state.zone1.edits || {};
-  const same = q === (b.q || "") && a === (b.a || "") && cat === (b.cat || "");
+  const same = q === (b.q || "") && a === (b.a || "") && cat === (b.cat || "") && vis === (b.vis || "");
   if (same) {
     delete state.zone1.edits[id];
     if (db) await db.ref("zone1/edits/" + id).remove();
   } else {
-    state.zone1.edits[id] = { q, a, cat };
-    if (db) await db.ref("zone1/edits/" + id).set({ q, a, cat });
+    state.zone1.edits[id] = { q, a, cat, vis };
+    if (db) await db.ref("zone1/edits/" + id).set({ q, a, cat, vis });
   }
   state.zone1.edits = { ...state.zone1.edits }; // new reference refreshes the cached list
   saveLocalState();
