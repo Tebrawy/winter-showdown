@@ -63,7 +63,7 @@
       },
       "edits": {
         "$qid": {
-          ".validate": "newData.hasChildren(['q','a']) && newData.child('q').isString() && newData.child('q').val().length <= 2000 && newData.child('a').isString() && newData.child('a').val().length <= 2000 && (!newData.child('cat').exists() || (newData.child('cat').isString() && newData.child('cat').val().length <= 80))"
+          ".validate": "newData.hasChildren(['q','a']) && newData.child('q').isString() && newData.child('q').val().length <= 2000 && newData.child('a').isString() && newData.child('a').val().length <= 2000 && (!newData.child('cat').exists() || (newData.child('cat').isString() && newData.child('cat').val().length <= 80)) && (!newData.child('vis').exists() || (newData.child('vis').isString() && newData.child('vis').val().length <= 300))"
         }
       },
       "hidden": {
