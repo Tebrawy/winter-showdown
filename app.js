@@ -96,6 +96,7 @@ let state = {
       lockedSide: "",
       squadId: "",
       squadName: "",
+      playerName: "",
       buzzedAtMs: 0
     }
   },
@@ -118,6 +119,7 @@ function buildZone1State(val) {
       lockedSide: "",
       squadId: "",
       squadName: "",
+      playerName: "",
       buzzedAtMs: 0,
       ...(val.buzzer || {})
     }
@@ -1208,7 +1210,7 @@ function syncTicketBuzzerButton(sq) {
   } else {
     btn.disabled = true;
     btn.classList.add("locked");
-    btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(bz.squadName || "Lane " + bz.lockedSide)} buzzed first</span>`;
+    btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(buzzWhoLabel(bz))} buzzed first</span>`;
     if (note) note.textContent = "Wait for the Referee to reset the buzzer for the next question.";
   }
 }
@@ -1728,17 +1730,37 @@ function handleZone1BuzzerSideEffect() {
     lastBuzzHandledAt = bz.buzzedAtMs;
     if (["referee", "zone1", "admin", "superadmin"].includes(activeStaffRole)) {
       playChime(bz.lockedSide === "A" ? 880 : 660, 0.35);
-      showToast(`🔔 BUZZED FIRST: Lane ${bz.lockedSide} (${bz.squadName || "Squad"})!`);
+      showToast(`🔔 BUZZED FIRST: ${buzzWhoLabel(bz)}!`);
     }
   }
 }
 
+// Name of the squad's Zone 1 player (the one allowed to buzz), or "" if unknown.
+function z1PlayerNameOf(sq) {
+  if (!sq) return "";
+  const n = playerName(sq, zonePlayersOf(sq).z1);
+  return n && n !== "—" ? n : "";
+}
+
+// "LANE A · Team Name · Player Name" — who buzzed first, for every Zone 1 screen.
+function buzzWhoLabel(bz) {
+  if (!bz || !bz.lockedSide) return "";
+  const sq = bz.squadId ? (state.squads || {})[bz.squadId] : null;
+  const team = bz.squadName || (sq && sq.name) || "";
+  const player = bz.playerName || z1PlayerNameOf(sq);
+  return [`LANE ${bz.lockedSide}`, team && team !== "Lane " + bz.lockedSide ? team : "", player ? "👤 " + player : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 async function commitZone1Buzz(side, squadId, squadName) {
   if (state.zone1.buzzer && state.zone1.buzzer.lockedSide) return false;
+  const buzzSq = squadId ? (state.squads || {})[squadId] : null;
   const buzzPayload = {
     lockedSide: side,
     squadId: squadId || "",
     squadName: squadName || "Lane " + side,
+    playerName: z1PlayerNameOf(buzzSq),
     buzzedAtMs: getNowMs()
   };
 
@@ -1874,7 +1896,7 @@ function renderBuzzerPadUI() {
   } else {
     btn.disabled = true;
     btn.classList.add("locked");
-    btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(bz.squadName || "Lane " + bz.lockedSide)} buzzed first</span>`;
+    btn.innerHTML = `<span>🔒 LOCKED</span><span style="font-size:0.84rem;font-weight:600;">${escapeHtml(buzzWhoLabel(bz))} buzzed first</span>`;
     if (info) info.textContent = "Wait for Referee reset";
   }
 }
@@ -1892,7 +1914,7 @@ async function manualTriggerBuzz(side) {
 }
 
 async function resetZone1Buzzer() {
-  const emptyBuzz = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+  const emptyBuzz = { lockedSide: "", squadId: "", squadName: "", playerName: "", buzzedAtMs: 0 };
   state.zone1.buzzer = emptyBuzz;
   saveLocalState();
   refreshAllViews();
@@ -1926,7 +1948,7 @@ function renderZone1RefereePanel() {
   if (bz.lockedSide) {
     bzBar.classList.add("locked");
     if (bzText) {
-      bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
+      bzText.textContent = `🚨 BUZZED FIRST: ${buzzWhoLabel(bz)}`;
     }
   } else {
     bzBar.classList.remove("locked");
@@ -1986,7 +2008,7 @@ function renderZone1LiveStation() {
   if (bzBar && bzText) {
     if (bz.lockedSide) {
       bzBar.classList.add("locked");
-      bzText.textContent = `🚨 BUZZED FIRST: LANE ${bz.lockedSide} — ${bz.squadName || "Lane " + bz.lockedSide}`;
+      bzText.textContent = `🚨 BUZZED FIRST: ${buzzWhoLabel(bz)}`;
       if (bz.lockedSide === "A" && panelA) panelA.classList.add("buzzed-winner");
       if (bz.lockedSide === "B" && panelB) panelB.classList.add("buzzed-winner");
     } else {
@@ -3133,7 +3155,7 @@ async function resetAllEventData() {
   } catch {}
   state.timer = { durationSec: 120, remainingSec: 120, running: false, endTime: 0 };
   state.zone1.currentQIndex = 0;
-  state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+  state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", playerName: "", buzzedAtMs: 0 };
   adminCancelEdit();
   saveLocalState();
   refreshAllViews();
@@ -3277,7 +3299,7 @@ async function z1GoTo(idx, alsoResetBuzzer) {
     patch["used/" + id] = true;
   }
   if (alsoResetBuzzer) {
-    state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", buzzedAtMs: 0 };
+    state.zone1.buzzer = { lockedSide: "", squadId: "", squadName: "", playerName: "", buzzedAtMs: 0 };
     patch.buzzer = state.zone1.buzzer;
   }
   saveLocalState();
@@ -3500,7 +3522,7 @@ function renderProjector() {
     }
   }
   const bz = state.zone1.buzzer || {};
-  setText("projBuzz", bz.lockedSide ? `🚨 LANE ${bz.lockedSide} BUZZED — ${bz.squadName || ""}` : "");
+  setText("projBuzz", bz.lockedSide ? `🚨 BUZZED FIRST: ${buzzWhoLabel(bz)}` : "");
   setText("projClock", formatTime(getRemainingSeconds()));
 }
 
