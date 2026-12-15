@@ -1030,8 +1030,32 @@ async function saveTicketRosterUpdate() {
   showToast("✅ Squad roster updated!");
 }
 
+/* ---- Sponsor (1 Million Specialty Coffee): card on the ticket + a popup once a day per phone ---- */
+const SPONSOR_POPUP_KEY = "ws_sponsor_popup_day";
+function sponsorShowsFor(sq) {
+  // Everyone registered sees it, except while their squad is on the lanes (don't distract the players).
+  return !!sq && sq.status !== "Playing";
+}
+function renderSponsor(sq) {
+  const card = $("ticketSponsorCard");
+  if (card) card.style.display = sponsorShowsFor(sq) ? "block" : "none";
+  if (!sponsorShowsFor(sq)) return;
+  const pop = $("sponsorPopup");
+  if (!pop || pop.classList.contains("open")) return;
+  const today = new Date().toISOString().slice(0, 10);
+  let seen = "";
+  try { seen = localStorage.getItem(SPONSOR_POPUP_KEY) || ""; } catch {}
+  if (seen === today || activeStaffRole) return;
+  try { localStorage.setItem(SPONSOR_POPUP_KEY, today); } catch {}
+  pop.classList.add("open");
+}
+function closeSponsorPopup() {
+  $("sponsorPopup")?.classList.remove("open");
+}
+
 function renderMyTicket() {
   const sq = mySquadId ? state.squads[mySquadId] : null;
+  renderSponsor(sq);
   if (!sq) return;
 
   setText("ticketIdText", sq.id);
@@ -5165,6 +5189,7 @@ Object.assign(window, {
   tmSave,
   tmResetEdit,
   tmToggleHide,
+  closeSponsorPopup,
   tmBulkHide,
   tmUseNow,
   tmUpload,

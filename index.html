@@ -14,7 +14,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script defer src="firebase-config.js?v=20261211a"></script>
   <script defer src="trivia-data.js?v=20261216a"></script>
-  <script defer src="app.js?v=20261216a"></script>
+  <script defer src="app.js?v=20261216b"></script>
 
   <script>
     (function () {
@@ -25,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261216a">
+  <link rel="stylesheet" href="style.css?v=20261216b">
 </head>
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
@@ -455,6 +455,13 @@
             <button class="btn btn-ghost btn-sm" onclick="logoutSquadTicket()">Switch Squad</button>
           </div>
         </div>
+      </div>
+      <!-- Sponsor: 1 Million Specialty Coffee (shown to registered players while they wait) -->
+      <div id="ticketSponsorCard" class="sponsor-card" style="display:none;">
+        <div class="sponsor-tag">☕ Event Sponsor · راعي الحدث</div>
+        <h3 class="sponsor-name">1 Million Specialty Coffee</h3>
+        <p class="sponsor-text">Grab your <b>free hot chocolate sample</b> while you wait for your turn! They also made <b>special Winter Showdown packages</b> just for us: hot chocolate + English cake or a cookie. Go check them out at their booth.</p>
+        <p class="sponsor-text" dir="rtl">خد <b>عينة هوت شوكليت مجانية</b> وإنت مستني دورك! وعاملين لنا <b>باكدجات مخصوص لـ Winter Showdown</b>: هوت شوكليت مع إنجلش كيك أو كوكي. عدّي على مكانهم وشوفها.</p>
       </div>
     </section>
 
@@ -1707,5 +1714,17 @@
   <button id="adminHubFab" class="admin-hub-fab" onclick="openAdminHub()">🛡️ Admin Hub</button>
 
   <div id="toast" class="toast"></div>
+
+  <!-- Sponsor popup: once per day for registered players -->
+  <div id="sponsorPopup" class="sponsor-popup" role="dialog" aria-modal="true" aria-labelledby="sponsorPopupTitle" onclick="if(event.target===this)closeSponsorPopup()">
+    <div class="sponsor-popup-box">
+      <div style="font-size:2.6rem;line-height:1;">☕🍪</div>
+      <div class="sponsor-tag" style="margin-top:8px;">Event Sponsor · راعي الحدث</div>
+      <h3 id="sponsorPopupTitle" class="sponsor-name">1 Million Specialty Coffee</h3>
+      <p class="sponsor-text">Free hot chocolate samples while you wait for your turn! Plus special Winter Showdown packages: hot chocolate + English cake or a cookie. Visit their booth!</p>
+      <p class="sponsor-text" dir="rtl">هوت شوكليت مجاني وإنت مستني دورك! وكمان باكدجات مخصوص لـ Winter Showdown: هوت شوكليت مع إنجلش كيك أو كوكي. عدّي على مكانهم!</p>
+      <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;" onclick="closeSponsorPopup()">☕ Got it · تمام</button>
+    </div>
+  </div>
 </body>
 </html>
