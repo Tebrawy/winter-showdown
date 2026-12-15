@@ -1329,3 +1329,15 @@ th {
 /* Bilingual questions/answers: each line (English / Arabic / Franco) gets its own direction */
 .z1-question-text, .proj-question, .z1-answer-box { unicode-bidi: plaintext; }
 .z1-answer-box { white-space: pre-line; }
+
+/* Sponsor: 1 Million Specialty Coffee */
+.sponsor-card { background: linear-gradient(135deg, #3b2314, #6b3f22); color: #fff7ee; border-radius: var(--radius-xl); padding: 18px 20px; margin-bottom: 18px; box-shadow: var(--shadow-lg); }
+.sponsor-tag { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.85; }
+.sponsor-name { font-family: 'Space Grotesk', sans-serif; font-size: 1.3rem; margin: 4px 0 8px; }
+.sponsor-text { font-size: 0.9rem; line-height: 1.5; margin: 0 0 8px; }
+.sponsor-text b { color: #ffd9a8; }
+.sponsor-popup { position: fixed; inset: 0; z-index: 9000; background: rgba(10, 14, 30, 0.6); display: none; align-items: center; justify-content: center; padding: 18px; }
+.sponsor-popup.open { display: flex; }
+.sponsor-popup-box { width: 100%; max-width: 380px; text-align: center; background: linear-gradient(135deg, #3b2314, #6b3f22); color: #fff7ee; border-radius: var(--radius-xl); padding: 22px 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.45); }
+.sponsor-popup-box .sponsor-text { text-align: center; }
+.sponsor-ig { display: inline-block; margin-top: 4px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.15); color: #ffd9a8; font-weight: 800; font-size: 0.88rem; text-decoration: none; }
