@@ -3241,15 +3241,24 @@ function z1List() {
   const edits = state.zone1.edits || {};
   const hidden = state.zone1.hidden || {};
   if (z1Memo.src === src && z1Memo.edits === edits && z1Memo.hidden === hidden && z1Memo.out) return z1Memo.out;
+  const baked = window.TRIVIA_BAKED_EDITS || {};
   const out = src.map((it) => {
     const id = z1Qid(it);
-    const e = edits[id];
+    let e = edits[id];
+    // An online edit that is already built into trivia-data.js is skipped, so the newer bank text shows.
+    // A later edit made on the site (different text) still wins.
+    if (e && typeof e === "object" && baked[id] && sameEdit(e, baked[id])) e = null;
     const o = e && typeof e === "object" ? { ...it, q: e.q || it.q, a: e.a != null ? e.a : it.a, cat: e.cat != null ? e.cat : it.cat, vis: e.vis != null ? e.vis : it.vis } : { ...it };
     o.hidden = !!hidden[id];
     return o;
   });
   z1Memo = { src, edits, hidden, out };
   return out;
+}
+
+function sameEdit(x, y) {
+  const f = (o, k) => String((o && o[k]) || "");
+  return ["q", "a", "cat", "vis"].every((k) => f(x, k) === f(y, k));
 }
 
 function z1Qid(item) {
