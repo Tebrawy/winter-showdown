@@ -1325,3 +1325,7 @@ th {
 .ticket-qpic img{max-width:100%;max-height:240px;border-radius:var(--radius-md);border:1px solid var(--border-light);background:var(--bg-subtle);object-fit:contain;}
 
 .ticket-qvis{font-size:2rem;font-weight:800;line-height:1.5;letter-spacing:.08em;word-spacing:.35em;color:var(--ieee-blue-dark);background:var(--bg-subtle);border:2px dashed var(--ieee-blue);border-radius:var(--radius-md);padding:14px 10px;margin-bottom:10px;text-align:center;overflow-wrap:anywhere;}
+
+/* Bilingual questions/answers: each line (English / Arabic / Franco) gets its own direction */
+.z1-question-text, .proj-question, .z1-answer-box { unicode-bidi: plaintext; }
+.z1-answer-box { white-space: pre-line; }
