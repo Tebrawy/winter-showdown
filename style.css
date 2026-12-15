@@ -1340,3 +1340,4 @@ th {
 .sponsor-popup.open { display: flex; }
 .sponsor-popup-box { width: 100%; max-width: 380px; text-align: center; background: linear-gradient(135deg, #3b2314, #6b3f22); color: #fff7ee; border-radius: var(--radius-xl); padding: 22px 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.45); }
 .sponsor-popup-box .sponsor-text { text-align: center; }
+.sponsor-ig { display: inline-block; margin-top: 4px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.15); color: #ffd9a8; font-weight: 800; font-size: 0.88rem; text-decoration: none; }
