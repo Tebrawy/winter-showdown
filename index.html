@@ -14,7 +14,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script defer src="firebase-config.js?v=20261211a"></script>
   <script defer src="trivia-data.js?v=20261216a"></script>
-  <script defer src="app.js?v=20261216e"></script>
+  <script defer src="app.js?v=20261216f"></script>
 
   <script>
     (function () {
@@ -25,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261216e">
+  <link rel="stylesheet" href="style.css?v=20261216f">
 </head>
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
@@ -458,10 +458,9 @@
       </div>
       <!-- Sponsor: 1 Million Specialty Coffee (shown to registered players while they wait) -->
       <div id="ticketSponsorCard" class="sponsor-card" style="display:none;">
-        <div class="sponsor-tag">☕ Event Sponsor · راعي الحدث</div>
+        <div class="sponsor-tag">☕ Event Sponsor</div>
         <h3 class="sponsor-name">1 Million Specialty Coffee</h3>
         <p class="sponsor-text">🧾 <b>Show this message to the cashier</b> and get <b>20% off your hot chocolate</b>, plus a <b>special Winter Showdown package deal</b>: hot chocolate + English cake or a cookie. <b>Today only!</b> Grab one while you wait for your turn.</p>
-        <p class="sponsor-text" dir="rtl">🧾 <b>ورّي الرسالة دي للكاشير</b> وخد <b>خصم 20% على الهوت شوكليت</b>، وكمان <b>عرض باكدج Winter Showdown المخصوص</b>: هوت شوكليت مع إنجلش كيك أو كوكي. <b>النهارده بس!</b> خده وإنت مستني دورك.</p>
         <a class="sponsor-ig" href="https://www.instagram.com/one_million_coffee/" target="_blank" rel="noopener">📸 @one_million_coffee</a>
       </div>
     </section>
@@ -1720,12 +1719,11 @@
   <div id="sponsorPopup" class="sponsor-popup" role="dialog" aria-modal="true" aria-labelledby="sponsorPopupTitle" onclick="if(event.target===this)closeSponsorPopup()">
     <div class="sponsor-popup-box">
       <div style="font-size:2.6rem;line-height:1;">☕🍪</div>
-      <div class="sponsor-tag" style="margin-top:8px;">Event Sponsor · راعي الحدث</div>
+      <div class="sponsor-tag" style="margin-top:8px;">Event Sponsor</div>
       <h3 id="sponsorPopupTitle" class="sponsor-name">1 Million Specialty Coffee</h3>
       <p class="sponsor-text"><b>Show this message to the cashier</b> and get <b>20% off your hot chocolate</b>, plus a special Winter Showdown package deal: hot chocolate + English cake or a cookie. <b>Today only!</b></p>
-      <p class="sponsor-text" dir="rtl"><b>ورّي الرسالة دي للكاشير</b> وخد <b>خصم 20% على الهوت شوكليت</b>، وكمان عرض باكدج Winter Showdown المخصوص: هوت شوكليت مع إنجلش كيك أو كوكي. <b>النهارده بس!</b></p>
       <a class="sponsor-ig" href="https://www.instagram.com/one_million_coffee/" target="_blank" rel="noopener">📸 @one_million_coffee</a>
-      <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;" onclick="closeSponsorPopup()">☕ Got it · تمام</button>
+      <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;" onclick="closeSponsorPopup()">☕ Got it</button>
     </div>
   </div>
 </body>
