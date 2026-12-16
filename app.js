@@ -88,6 +88,8 @@ let state = {
     questionsCustom: false,
     currentQIndex: 0,
     revealed: true,
+    answerShown: false,
+    hintShown: false,
     used: {},
     confirm: {},
     edits: {},
@@ -111,6 +113,8 @@ function buildZone1State(val) {
     questionsCustom: !!custom,
     currentQIndex: typeof val.currentQIndex === "number" ? val.currentQIndex : 0,
     revealed: val.revealed !== false,
+    answerShown: val.answerShown === true,
+    hintShown: val.hintShown === true,
     used: val.used && typeof val.used === "object" ? val.used : {},
     confirm: val.confirm && typeof val.confirm === "object" ? val.confirm : {},
     edits: val.edits && typeof val.edits === "object" ? val.edits : {},
@@ -393,6 +397,7 @@ async function initFirebaseConnection() {
 }
 
 async function initApp() {
+  initTvMode();
   syncThemeToggleUI();
   spawnSnowflakes();
   updateRegRosterFields();
@@ -1950,13 +1955,82 @@ async function resetZone1Buzzer() {
 
 async function toggleZ1QuestionReveal() {
   const nextRev = !state.zone1.revealed;
-  state.zone1.revealed = nextRev;
+  await z1PatchLive({ revealed: nextRev });
+}
+
+/* ---- Zone 1 TV controls: answer, hint, question countdown ---- */
+async function z1PatchLive(patch) {
+  Object.assign(state.zone1, patch);
   saveLocalState();
   refreshAllViews();
-  if (db) {
-    await db.ref("zone1/revealed").set(nextRev);
+  if (db) await db.ref("zone1").update(patch);
+}
+
+function toggleZ1Answer() {
+  return z1PatchLive({ answerShown: !state.zone1.answerShown });
+}
+
+function toggleZ1Hint() {
+  if (!z1SplitHint(z1CurrentItem()).hint) {
+    showToast("This question has no hint.");
+    return;
+  }
+  return z1PatchLive({ hintShown: !state.zone1.hintShown });
+}
+
+// Hints are typed in the question as a line starting "Hint:" / "تلميح:"; they stay off the TV until the referee shows them.
+function z1SplitHint(item) {
+  if (!item) return { q: "", hint: "" };
+  const keep = [];
+  const hints = [];
+  String(item.q || "")
+    .split("\n")
+    .forEach((line) => {
+      if (/^\s*(hint|تلميح)\s*[:：]/i.test(line)) hints.push(line.trim());
+      else keep.push(line);
+    });
+  if (item.hint) hints.push(String(item.hint));
+  return { q: keep.join("\n").trim(), hint: hints.join("\n") };
+}
+
+function z1TvLink() {
+  return location.origin + location.pathname + "?tv";
+}
+
+async function copyZ1TvLink() {
+  const link = z1TvLink();
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast("📋 TV link copied: " + link);
+  } catch {
+    window.prompt("Open this link on the TV:", link);
   }
 }
+
+function renderZ1TvControls() {
+  const z = state.zone1;
+  const item = z1CurrentItem();
+  const hasHint = !!z1SplitHint(item).hint;
+  const setBtn = (id, on, onTxt, offTxt) => {
+    const b = $(id);
+    if (!b) return;
+    b.textContent = on ? onTxt : offTxt;
+    b.classList.toggle("on", !!on);
+  };
+  setBtn("tvBtnQuestion", z.revealed !== false, "🙈 Hide question", "📺 Show question");
+  setBtn("tvBtnHint", z.hintShown, "🙈 Hide hint", hasHint ? "💡 Show hint" : "💡 No hint");
+  setBtn("tvBtnAnswer", z.answerShown, "🙈 Hide answer", "✅ Reveal answer");
+  const hb = $("tvBtnHint");
+  if (hb) hb.disabled = !hasHint;
+  const st = $("tvStatusLine");
+  if (st) {
+    const bits = [z.revealed !== false ? "Question ON TV" : "Question not on TV yet"];
+    if (z.hintShown) bits.push("hint shown");
+    if (z.answerShown) bits.push("answer shown");
+    st.textContent = bits.join(" · ");
+  }
+}
+
 
 function renderZone1RefereePanel() {
   const bzBar = $("refBuzzerBar");
@@ -1985,15 +2059,12 @@ function renderZone1RefereePanel() {
 
   if (qBadge) qBadge.textContent = `Question ${idx + 1} / ${list.length}${item.cat ? " · " + item.cat : ""}`;
   qText.textContent = item.q;
-  if (aBox) aBox.textContent = `✅ Answer: ${item.a}`;
+  if (aBox) aBox.textContent = `✅ Answer: ${item.a}` + (item.hint ? `\n💡 Hint: ${item.hint}` : "");
 
-  if (state.zone1.revealed !== false) {
-    if (qBody) qBody.style.display = "block";
-    if (qHidden) qHidden.style.display = "none";
-  } else {
-    if (qBody) qBody.style.display = "none";
-    if (qHidden) qHidden.style.display = "block";
-  }
+  // The referee always sees the question privately; the notice says whether the TV shows it yet.
+  if (qBody) qBody.style.display = "block";
+  if (qHidden) qHidden.style.display = state.zone1.revealed !== false ? "none" : "block";
+  renderZ1TvControls();
   renderZ1Extras();
   renderZ1Lineup();
   renderProjector();
@@ -2017,7 +2088,7 @@ function renderZone1LiveStation() {
   const item = list[idx] || { q: "No questions loaded", a: "—" };
   if (qBadge) {
     qBadge.textContent = `Question ${idx + 1} / ${list.length}${item.cat ? " · " + item.cat : ""}${
-      state.zone1.revealed === false ? " (Hidden on Ref)" : ""
+      state.zone1.revealed === false ? " (not on TV yet)" : ""
     }`;
   }
   if (qText) qText.textContent = item.q;
@@ -2154,6 +2225,7 @@ function formatTime(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+let lastClockBeepRem = null;
 function syncRefClockUI() {
   const rem = getRemainingSeconds();
   const str = formatTime(rem);
@@ -2194,6 +2266,11 @@ function syncRefClockUI() {
     }
   });
 
+  // Every screen of the site beeps once a second for the last 10 seconds of the central clock.
+  if (state.timer.running && rem !== lastClockBeepRem) {
+    if (rem >= 1 && rem <= 10 && lastClockBeepRem !== null) playChime(rem <= 3 ? 1100 : 880, 0.12);
+  }
+  lastClockBeepRem = state.timer.running ? rem : null;
   if (state.timer.running && rem === 0) {
     state.timer.running = false;
     state.timer.remainingSec = 0;
@@ -2206,6 +2283,7 @@ function syncRefClockUI() {
 }
 
 setInterval(syncRefClockUI, 200);
+setInterval(tickProjector, 200);
 
 async function updateTimerState(patch) {
   state.timer = { ...state.timer, ...patch };
@@ -2221,9 +2299,15 @@ function setRefPreset(sec) {
   showToast(`⏱️ Timer set to ${formatTime(sec)}`);
 }
 
-function startRefTimer() {
-  const rem = getRemainingSeconds() || state.timer.durationSec || 120;
-  updateTimerState({ running: true, remainingSec: rem, endTime: getNowMs() + rem * 1000 });
+async function startRefTimer() {
+  if (state.timer.running) return;
+  const dur = state.timer.durationSec || 120;
+  const left = getRemainingSeconds();
+  const freshRound = left === 0 || left >= dur;
+  const rem = left || dur;
+  await updateTimerState({ running: true, remainingSec: rem, endTime: getNowMs() + rem * 1000 });
+  // A new round (not a resume after pause) opens with a random unused Zone 1 question on the TV.
+  if (freshRound) await randomZ1Question();
 }
 
 function pauseRefTimer() {
@@ -3323,9 +3407,12 @@ async function z1GoTo(idx, alsoResetBuzzer) {
   const list = z1List();
   const item = list[idx];
   state.zone1.currentQIndex = idx;
+  // A new question shows on the TV straight away; the hint and the answer wait for the referee.
   state.zone1.revealed = true;
+  state.zone1.answerShown = false;
+  state.zone1.hintShown = false;
   state.zone1.used = state.zone1.used || {};
-  const patch = { currentQIndex: idx, revealed: true };
+  const patch = { currentQIndex: idx, revealed: true, answerShown: false, hintShown: false };
   if (item) {
     const id = z1Qid(item);
     state.zone1.used[id] = true;
@@ -3514,6 +3601,10 @@ function renderZ1Extras() {
   });
 }
 
+const TV_MODE = /[?&]tv\b/.test(location.search) || location.hash === "#tv";
+let projLastBuzzAt = null;
+let projLastBeep = null;
+
 function openProjector() {
   ensureZ1ImagesListener();
   $("projectorOverlay")?.classList.add("open");
@@ -3521,42 +3612,108 @@ function openProjector() {
 }
 
 function closeProjector() {
+  if (TV_MODE) return;
   $("projectorOverlay")?.classList.remove("open");
+}
+
+// TV page (open the site with ?tv): the question screen fills the TV and follows the referee live.
+function initTvMode() {
+  if (!TV_MODE) return;
+  document.body.classList.add("tv-mode");
+  openProjector();
+  const unlock = () => {
+    playChime(660, 0.08); // browsers only allow sound after one click on the page
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    $("projTapHint")?.remove();
+  };
+  document.addEventListener("click", unlock, { once: true });
+  document.addEventListener("keydown", unlock, { once: true });
+}
+
+function projLaneHtml(side) {
+  const sq = Object.values(state.squads || {}).find((s) => s.status === "Playing" && s.lane === "Lane " + side);
+  if (!sq) return `<div class="proj-lane-name">Lane ${side}</div><div class="proj-lane-pts">—</div>`;
+  return `<div class="proj-lane-tag">Lane ${side}</div><div class="proj-lane-name">${escapeHtml(sq.name)}</div><div class="proj-lane-pts">${sq.z1 || 0} pts</div>`;
 }
 
 function renderProjector() {
   const ov = $("projectorOverlay");
   if (!ov || !ov.classList.contains("open")) return;
-  const item = z1CurrentItem() || { q: "—" };
-  const hidden = state.zone1.revealed === false;
+  ensureZ1ImagesListener();
+  const list = z1List();
+  const item = z1CurrentItem() || { q: "—", a: "" };
+  const z = state.zone1;
+  const shown = z.revealed !== false;
+  const parts = z1SplitHint(item);
   setText("projCat", item.cat || "Zone 1 · Trivia");
+  setText("projQNum", list.length ? `Q ${z1CurIdx() + 1}` : "");
   const qEl = $("projQuestion");
   const pEl = $("projPic");
-  if (hidden) {
-    if (qEl) {
-      qEl.textContent = "Get ready…";
-      qEl.classList.add("proj-hidden");
-    }
-    if (pEl) pEl.style.display = "none";
-  } else {
-    if (qEl) {
-      qEl.textContent = item.q;
-      qEl.classList.remove("proj-hidden");
-    }
-    const pic = z1PicFor(item);
-    if (pEl) {
-      if (pic) {
-        if (pEl.getAttribute("src") !== pic) pEl.src = pic;
-        pEl.style.display = "block";
-      } else {
-        pEl.removeAttribute("src");
-        pEl.style.display = "none";
-      }
+  if (qEl) {
+    qEl.textContent = shown ? parts.q : "Get ready… · استعدوا…";
+    qEl.classList.toggle("proj-hidden", !shown);
+  }
+  const pic = shown ? z1PicFor(item) : "";
+  if (pEl) {
+    if (pic) {
+      if (pEl.getAttribute("src") !== pic) pEl.src = pic;
+      pEl.style.display = "block";
+    } else {
+      pEl.removeAttribute("src");
+      pEl.style.display = "none";
     }
   }
-  const bz = state.zone1.buzzer || {};
-  setText("projBuzz", bz.lockedSide ? `🚨 BUZZED FIRST: ${buzzWhoLabel(bz)}` : "");
-  setText("projClock", formatTime(getRemainingSeconds()));
+  ov.classList.toggle("has-pic", !!pic);
+  const hEl = $("projHint");
+  if (hEl) {
+    const on = shown && z.hintShown && parts.hint;
+    hEl.textContent = on ? "💡 " + parts.hint : "";
+    hEl.style.display = on ? "block" : "none";
+  }
+  const aEl = $("projAnswer");
+  if (aEl) {
+    const on = z.answerShown && item.a;
+    aEl.textContent = on ? "✅ " + item.a : "";
+    aEl.style.display = on ? "block" : "none";
+  }
+  const bz = z.buzzer || {};
+  const bEl = $("projBuzz");
+  if (bEl) {
+    bEl.textContent = bz.lockedSide ? `🚨 ${buzzWhoLabel(bz)}` : "";
+    bEl.classList.toggle("on", !!bz.lockedSide);
+  }
+  const la = $("projLaneA");
+  const lb = $("projLaneB");
+  if (la) {
+    la.innerHTML = projLaneHtml("A");
+    la.classList.toggle("buzzed", bz.lockedSide === "A");
+  }
+  if (lb) {
+    lb.innerHTML = projLaneHtml("B");
+    lb.classList.toggle("buzzed", bz.lockedSide === "B");
+  }
+  // Chime on the TV when a new buzz comes in (not for one that was already there when the page opened).
+  const buzzAt = bz.lockedSide ? bz.buzzedAtMs || 0 : 0;
+  if (projLastBuzzAt !== null && buzzAt && buzzAt !== projLastBuzzAt) playChime(bz.lockedSide === "A" ? 880 : 660, 0.4);
+  projLastBuzzAt = buzzAt;
+  tickProjector();
+}
+
+// Runs 5x a second: the big central clock ring on the TV.
+function tickProjector() {
+  const ov = $("projectorOverlay");
+  if (!ov || !ov.classList.contains("open")) return;
+  const el = $("projQTimer");
+  if (!el) return;
+  const rem = getRemainingSeconds();
+  const dur = state.timer.durationSec || 120;
+  el.style.display = "flex";
+  setText("projQTimerNum", rem === 0 && !state.timer.running && dur ? "0:00" : formatTime(rem).replace(/^0/, ""));
+  el.style.setProperty("--pct", String(Math.max(0, Math.min(1, rem / dur))));
+  el.classList.toggle("warn", rem <= 10 && rem > 0);
+  el.classList.toggle("done", rem === 0);
+  el.classList.toggle("paused", !state.timer.running && rem > 0);
 }
 
 /* ==========================================================================
@@ -5282,6 +5439,9 @@ Object.assign(window, {
   handleZ1PicFile,
   openProjector,
   closeProjector,
+  toggleZ1Answer,
+  toggleZ1Hint,
+  copyZ1TvLink,
   setZ2Lane,
   z2StopLane,
   z2Faults,
