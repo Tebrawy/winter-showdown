@@ -14,7 +14,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script defer src="firebase-config.js?v=20261211a"></script>
   <script defer src="trivia-data.js?v=20261216a"></script>
-  <script defer src="app.js?v=20261216f"></script>
+  <script defer src="app.js?v=20261216tv1"></script>
 
   <script>
     (function () {
@@ -25,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261216f">
+  <link rel="stylesheet" href="style.css?v=20261216tv1">
 </head>
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
@@ -694,7 +694,34 @@
         <div class="z1-qa-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="refQBadge" style="font-size:0.78rem;font-weight:800;color:var(--ieee-blue);text-transform:uppercase;">Question 1 / 20</span>
-            <button class="btn btn-outline btn-xs" id="refToggleRevealBtn" onclick="toggleZ1QuestionReveal()">👁️ Reveal / Hide Q&amp;A</button>
+          </div>
+
+          <!-- TV CONTROLS: what the TV and the audience see -->
+          <div class="tv-controls">
+            <div class="tv-controls-head">
+              <span>📺 TV screen</span>
+              <span id="tvStatusLine" class="tv-status-line"></span>
+            </div>
+            <div class="tv-controls-row">
+              <button class="btn btn-primary btn-sm tv-btn" id="tvBtnQuestion" onclick="toggleZ1QuestionReveal()">📺 Show question</button>
+              <button class="btn btn-gold btn-sm tv-btn" id="tvBtnHint" onclick="toggleZ1Hint()">💡 Show hint</button>
+              <button class="btn btn-green btn-sm tv-btn" id="tvBtnAnswer" onclick="toggleZ1Answer()">✅ Reveal answer</button>
+            </div>
+            <div class="tv-controls-row tv-timer-row">
+              <span id="tvQTimerRef" class="tv-qtimer-ref">Countdown: off</span>
+              <span class="tv-len-label">Auto-start:</span>
+              <button class="btn btn-ghost btn-xs" data-qtlen="0" onclick="setZ1QTimerLen(0)">Off</button>
+              <button class="btn btn-ghost btn-xs" data-qtlen="10" onclick="setZ1QTimerLen(10)">10s</button>
+              <button class="btn btn-ghost btn-xs" data-qtlen="15" onclick="setZ1QTimerLen(15)">15s</button>
+              <button class="btn btn-ghost btn-xs" data-qtlen="20" onclick="setZ1QTimerLen(20)">20s</button>
+              <button class="btn btn-ghost btn-xs" data-qtlen="30" onclick="setZ1QTimerLen(30)">30s</button>
+              <button class="btn btn-outline btn-xs" onclick="startZ1QTimer()">↻ Restart</button>
+              <button class="btn btn-outline btn-xs" onclick="stopZ1QTimer()">⏹ Stop</button>
+            </div>
+            <div class="tv-controls-row">
+              <button class="btn btn-outline btn-xs" onclick="copyZ1TvLink()">🔗 Copy TV link</button>
+              <button class="btn btn-ghost btn-xs" onclick="openProjector()">👀 Preview TV here</button>
+            </div>
           </div>
           <div id="refCatChips" class="cat-chips"></div>
           <div id="refQBody">
@@ -703,7 +730,7 @@
             <div id="refAnswerBox" class="z1-answer-box" dir="auto">✅ Answer: —</div>
           </div>
           <div id="refHiddenNotice" style="display:none;padding:16px;text-align:center;color:var(--text-muted);font-size:0.86rem;">
-            Question &amp; Answer hidden on standby. Click <strong>Reveal Q&amp;A</strong> or <strong>Next Question</strong> when ready.
+            Only you can see this question. The TV shows “Get ready…” until you press <strong>📺 Show question</strong>.
           </div>
 
           <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
@@ -1682,18 +1709,33 @@
     </footer>
   </div>
 
-  <!-- PROJECTOR VIEW: question + picture for the players (never shows the answer) -->
+  <!-- TV VIEW (open the site with ?tv on the TV): question, picture, hint, answer, countdown. Follows the referee live. -->
   <div id="projectorOverlay" class="projector-overlay">
     <div class="proj-top">
-      <span id="projCat" class="proj-cat"></span>
-      <span id="projClock" class="proj-clock">02:00</span>
-      <button class="btn btn-ghost btn-sm" onclick="closeProjector()">✕ Close</button>
+      <div class="proj-top-left">
+        <span id="projCat" class="proj-cat"></span>
+        <span id="projQNum" class="proj-qnum"></span>
+      </div>
+      <div class="proj-brand">❄️ WINTER SHOWDOWN · ZONE 1</div>
+      <div class="proj-top-right">
+        <span class="proj-clock-label">Match</span>
+        <span id="projClock" class="proj-clock">02:00</span>
+        <button class="btn btn-ghost btn-sm proj-close" onclick="closeProjector()">✕ Close</button>
+      </div>
     </div>
     <div id="projBody" class="proj-body">
+      <div id="projQTimer" class="proj-qtimer" style="display:none;"><span id="projQTimerNum">15</span></div>
       <div id="projQuestion" class="proj-question" dir="auto"></div>
       <img id="projPic" class="proj-pic" alt="" style="display:none;" />
+      <div id="projHint" class="proj-hint" dir="auto" style="display:none;"></div>
+      <div id="projAnswer" class="proj-answer" dir="auto" style="display:none;"></div>
     </div>
-    <div id="projBuzz" class="proj-buzz"></div>
+    <div class="proj-bottom">
+      <div id="projLaneA" class="proj-lane"></div>
+      <div id="projBuzz" class="proj-buzz"></div>
+      <div id="projLaneB" class="proj-lane"></div>
+    </div>
+    <div id="projTapHint" class="proj-tap-hint">🔊 Click once anywhere to turn on sound and full screen</div>
   </div>
 
   <!-- FULLSCREEN STAGE TIMER OVERLAY (FOR REFEREE / MC) -->
