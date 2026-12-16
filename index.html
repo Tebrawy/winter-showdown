@@ -389,43 +389,53 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" onclick="enableAndTestBuzz()">🔔 Enable &amp; Test Buzz</button>
-              <button class="btn btn-outline btn-sm" onclick="toggleTicketRosterEditor()">✏️ Update Roster</button>
+              <button class="btn btn-outline btn-sm" id="ticketEditTeamBtn" onclick="toggleTicketRosterEditor()">✏️ Edit Team</button>
             </div>
           </div>
 
           <!-- Collapsible Roster Update Box (Great for Solo/Duo pairing updates) -->
           <div id="ticketRosterEditBox" style="display:none;margin-top:14px;padding:14px;border-radius:var(--radius-md);background:var(--bg-page);border:1px solid var(--border-light);">
-            <div style="font-weight:800;font-size:0.88rem;color:var(--ieee-blue-dark);margin-bottom:10px;">Update Squad Format &amp; Teammates</div>
-            <div class="form-group">
-              <label class="form-label">Squad Format</label>
-              <select id="editTicketSize" class="form-control" onchange="syncTicketRosterEditorVisibility()">
-                <option value="Trio">Trio (3 Players)</option>
-                <option value="Duo">Duo (2 Players)</option>
-                <option value="Solo">Solo (1 Player)</option>
-              </select>
-            </div>
-            <div id="editTicketP2Row" class="form-row-2" style="margin-bottom:10px;">
-              <div>
-                <label class="form-label">Player 2 Name</label>
-                <input type="text" id="editTicketP2Name" class="form-control" placeholder="Teammate 2 name" />
+            <div style="font-weight:800;font-size:0.88rem;color:var(--ieee-blue-dark);margin-bottom:4px;">Edit Your Team</div>
+            <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:12px;">Tick "Not coming" for anyone who can't attend, or fill an empty row to add someone. Teams play as a Trio only: if you end up with fewer than 3 players, we'll auto-pair you with other players right away, and you'll wait in the queue until a Trio is complete.</div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <label class="form-label" style="margin:0;">Player 1 · Captain</label>
+                <label style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);display:flex;align-items:center;gap:4px;cursor:pointer;">
+                  <input type="checkbox" id="editTicketP1Out" onchange="syncTicketRosterEditorVisibility()" /> Not coming
+                </label>
               </div>
-              <div>
-                <label class="form-label">Player 2 Phone</label>
+              <div id="editTicketP1Row" class="form-row-2" style="margin-top:6px;">
+                <input type="text" id="editTicketP1Name" class="form-control" placeholder="Full name" oninput="syncTicketRosterEditorVisibility()" />
+                <input type="tel" id="editTicketP1Phone" class="form-control" placeholder="010XXXXXXXX" />
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <label class="form-label" style="margin:0;">Player 2</label>
+                <label style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);display:flex;align-items:center;gap:4px;cursor:pointer;">
+                  <input type="checkbox" id="editTicketP2Out" onchange="syncTicketRosterEditorVisibility()" /> Not coming
+                </label>
+              </div>
+              <div id="editTicketP2Row" class="form-row-2" style="margin-top:6px;">
+                <input type="text" id="editTicketP2Name" class="form-control" placeholder="Full name" oninput="syncTicketRosterEditorVisibility()" />
                 <input type="tel" id="editTicketP2Phone" class="form-control" placeholder="010XXXXXXXX" />
               </div>
             </div>
-            <div id="editTicketP3Row" class="form-row-2" style="margin-bottom:10px;">
-              <div>
-                <label class="form-label">Player 3 Name</label>
-                <input type="text" id="editTicketP3Name" class="form-control" placeholder="Teammate 3 name" />
+            <div class="form-group" style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <label class="form-label" style="margin:0;">Player 3</label>
+                <label style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);display:flex;align-items:center;gap:4px;cursor:pointer;">
+                  <input type="checkbox" id="editTicketP3Out" onchange="syncTicketRosterEditorVisibility()" /> Not coming
+                </label>
               </div>
-              <div>
-                <label class="form-label">Player 3 Phone</label>
+              <div id="editTicketP3Row" class="form-row-2" style="margin-top:6px;">
+                <input type="text" id="editTicketP3Name" class="form-control" placeholder="Full name" oninput="syncTicketRosterEditorVisibility()" />
                 <input type="tel" id="editTicketP3Phone" class="form-control" placeholder="010XXXXXXXX" />
               </div>
             </div>
+            <div id="editTicketSummary" style="font-size:0.82rem;font-weight:700;color:var(--ieee-blue-dark);margin:4px 0 10px;"></div>
             <div style="display:flex;gap:8px;">
-              <button class="btn btn-green btn-sm" onclick="saveTicketRosterUpdate()">💾 Save Roster</button>
+              <button id="editTicketSaveBtn" class="btn btn-green btn-sm" onclick="saveTicketRosterUpdate()">💾 Save Team</button>
               <button class="btn btn-ghost btn-sm" onclick="toggleTicketRosterEditor(false)">Cancel</button>
             </div>
           </div>
@@ -1387,7 +1397,6 @@
             <button class="btn btn-primary btn-sm" onclick="adminCallNext()">📣 Call Next Squad</button>
             <button class="btn btn-green btn-sm" onclick="finishActiveMatch()">✅ Finish Active Match</button>
             <button class="btn btn-outline btn-sm" onclick="runManualAutoPair()">🤝 Auto-pair Solos &amp; Duos</button>
-            <button class="btn btn-ghost btn-sm" onclick="runManualAutoPair(true)" title="Pair even when preferred slots differ">🤝 Pair ignoring slots</button>
           </div>
           <div class="admin-actions" id="adminQueueFilters" style="margin-bottom:10px;"></div>
           <input type="text" id="adminQueueSearch" class="form-control" placeholder="Search by squad, captain, phone or ID…" oninput="renderAdminQueue()" />
