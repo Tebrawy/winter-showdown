@@ -2059,7 +2059,7 @@ function renderZone1RefereePanel() {
 
   if (qBadge) qBadge.textContent = `Question ${idx + 1} / ${list.length}${item.cat ? " · " + item.cat : ""}`;
   qText.textContent = item.q;
-  if (aBox) aBox.textContent = `✅ Answer: ${item.a}`;
+  if (aBox) aBox.textContent = `✅ Answer: ${item.a}` + (item.hint ? `\n💡 Hint: ${item.hint}` : "");
 
   // The referee always sees the question privately; the notice says whether the TV shows it yet.
   if (qBody) qBody.style.display = "block";
