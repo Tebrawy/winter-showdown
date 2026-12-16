@@ -986,53 +986,164 @@ function logoutSquadTicket() {
   showScreen("screen-checkin");
 }
 
+/* ---- Team editing: players drop out / join, and short teams get auto-paired ---- */
+const ROSTER_EDITABLE_STATUSES = ["Waiting", "OnDeck"];
+function rosterEditable(sq) {
+  return !!sq && ROSTER_EDITABLE_STATUSES.includes(sq.status || "Waiting");
+}
+
+/** The 3 player slots of a squad as {name, phone, id} (captain first). */
+function squadPlayers(sq) {
+  const t = (x) => ({ name: String((x && x.name) || "").trim(), phone: String((x && x.phone) || "").trim(), id: String((x && x.id) || "").trim() });
+  return [
+    t({ name: sq.captain, phone: sq.phone, id: sq.captainId }),
+    t(sq.teammate2),
+    t(sq.teammate3)
+  ];
+}
+
+/**
+ * Builds the squad patch for a new list of players: empty rows are dropped, the
+ * first player left becomes captain, and the format (Solo/Duo/Trio) follows the
+ * head count. Returns null when nobody is left.
+ */
+function rosterPatchFromPlayers(players) {
+  const kept = players
+    .map((p) => ({ name: String(p.name || "").trim(), phone: String(p.phone || "").trim(), id: String(p.id || "").trim() }))
+    .filter((p) => p.name)
+    .slice(0, 3);
+  if (!kept.length) return null;
+  const [c, p2 = { name: "", phone: "", id: "" }, p3 = { name: "", phone: "", id: "" }] = kept;
+  return {
+    captain: c.name,
+    phone: c.phone,
+    captainId: c.id,
+    size: kept.length === 1 ? "Solo" : kept.length === 2 ? "Duo" : "Trio",
+    teammate2: p2,
+    teammate3: p3,
+    members: [p2.name, p3.name].filter(Boolean).join(", ")
+  };
+}
+
+function readTicketEditorPlayers() {
+  const sq = mySquadId ? state.squads[mySquadId] : null;
+  const old = sq ? squadPlayers(sq) : [];
+  return [1, 2, 3].map((n, i) => {
+    const out = !!$("editTicketP" + n + "Out")?.checked;
+    const name = out ? "" : ($("editTicketP" + n + "Name")?.value || "").trim();
+    const phone = ($("editTicketP" + n + "Phone")?.value || "").trim();
+    // Keep the player's ID only if the same person is still in this row.
+    const id = old[i] && old[i].name && old[i].name === name ? old[i].id : "";
+    return { name, phone, id };
+  });
+}
+
 function toggleTicketRosterEditor(forceState) {
   const box = $("ticketRosterEditBox");
   const sq = mySquadId ? state.squads[mySquadId] : null;
   if (!box || !sq) return;
   const show = typeof forceState === "boolean" ? forceState : box.style.display === "none";
+  if (show && !rosterEditable(sq)) {
+    showToast("🔒 Your team can't be edited once it has been called to play. Ask a staff member.");
+    return;
+  }
   box.style.display = show ? "block" : "none";
   if (show) {
-    const normalizedSize = ["Solo", "Duo", "Trio"].includes(sq.size) ? sq.size : "Trio";
-    setVal("editTicketSize", normalizedSize);
-    setVal("editTicketP2Name", (sq.teammate2 && sq.teammate2.name) || "");
-    setVal("editTicketP2Phone", (sq.teammate2 && sq.teammate2.phone) || "");
-    setVal("editTicketP3Name", (sq.teammate3 && sq.teammate3.name) || "");
-    setVal("editTicketP3Phone", (sq.teammate3 && sq.teammate3.phone) || "");
+    squadPlayers(sq).forEach((p, i) => {
+      const n = i + 1;
+      setVal("editTicketP" + n + "Name", p.name);
+      setVal("editTicketP" + n + "Phone", p.phone);
+      const cb = $("editTicketP" + n + "Out");
+      if (cb) cb.checked = false;
+    });
     syncTicketRosterEditorVisibility();
   }
 }
 
 function syncTicketRosterEditorVisibility() {
-  const sz = $("editTicketSize")?.value || "Trio";
-  setDisplay("editTicketP2Row", sz === "Solo" ? "none" : "grid");
-  setDisplay("editTicketP3Row", sz === "Trio" ? "grid" : "none");
+  [1, 2, 3].forEach((n) => {
+    const out = !!$("editTicketP" + n + "Out")?.checked;
+    const row = $("editTicketP" + n + "Row");
+    if (row) row.style.opacity = out ? "0.35" : "1";
+    ["Name", "Phone"].forEach((f) => {
+      const el = $("editTicketP" + n + f);
+      if (el) el.disabled = out;
+    });
+  });
+  const patch = rosterPatchFromPlayers(readTicketEditorPlayers());
+  const sum = $("editTicketSummary");
+  if (sum) {
+    sum.textContent = !patch
+      ? "⚠️ At least one player has to stay. To withdraw the whole team, ask a staff member."
+      : patch.size === "Trio"
+      ? `✅ Trio · Captain: ${patch.captain}`
+      : `${patch.size} · Captain: ${patch.captain} — we'll try to auto-pair you into a Trio.`;
+  }
+  const btn = $("editTicketSaveBtn");
+  if (btn) btn.disabled = !patch;
 }
 
+/** After a team shrinks, merge waiting Solos/Duos into Trios. Returns the ticket to follow. */
+async function autoPairAfterRosterChange(sq) {
+  if (!sq || sq.size === "Trio" || (sq.status || "Waiting") !== "Waiting") return { paired: false, ticketId: sq && sq.id };
+  const res = await autoPairWaitingSolosAndDuos(sq.id);
+  return { paired: res.pairedCount > 0, ticketId: res.redirectTicketId || sq.id };
+}
+
+let savingRoster = false;
 async function saveTicketRosterUpdate() {
   const sq = mySquadId ? state.squads[mySquadId] : null;
-  if (!sq) return;
-  const size = $("editTicketSize")?.value || "Trio";
-  const p2Name = size !== "Solo" ? ($("editTicketP2Name")?.value || "").trim() : "";
-  const p2Phone = size !== "Solo" ? ($("editTicketP2Phone")?.value || "").trim() : "";
-  const p3Name = size === "Trio" ? ($("editTicketP3Name")?.value || "").trim() : "";
-  const p3Phone = size === "Trio" ? ($("editTicketP3Phone")?.value || "").trim() : "";
-  const members = [p2Name, p3Name].filter(Boolean).join(", ");
-
-  const patch = {
-    size,
-    teammate2: { name: p2Name, phone: p2Phone },
-    teammate3: { name: p3Name, phone: p3Phone },
-    members
-  };
-  Object.assign(sq, patch);
-  saveLocalState();
-  refreshAllViews();
-  toggleTicketRosterEditor(false);
-  if (db) {
-    await db.ref("squads/" + sq.id).update(patch);
+  if (!sq || savingRoster) return;
+  if (!rosterEditable(sq)) {
+    toggleTicketRosterEditor(false);
+    showToast("🔒 Your team can't be edited once it has been called to play.");
+    return;
   }
-  showToast("✅ Squad roster updated!");
+  const players = readTicketEditorPlayers();
+  const patch = rosterPatchFromPlayers(players);
+  if (!patch) {
+    showToast("At least one player has to stay on the team.");
+    return;
+  }
+  savingRoster = true;
+  try {
+    if (db) await withTimeout(db.ref("squads/" + sq.id).update(patch), 12000, "Saving team");
+    Object.assign(sq, patch);
+
+    // Remember who holds this phone: keep my player if still on the team, else the new captain.
+    const names = [patch.captain, patch.teammate2.name, patch.teammate3.name].filter(Boolean);
+    const me = getMyPlayerName();
+    const stillMe = names.find((n) => n.toLowerCase() === String(me || "").toLowerCase());
+    const meP = stillMe
+      ? players.find((p) => p.name === stillMe) || { name: stillMe, phone: "" }
+      : { name: patch.captain, phone: patch.phone };
+    try {
+      localStorage.setItem(MY_IDENTITY_KEY, JSON.stringify({ captain: meP.name, phone: meP.phone || "" }));
+      if (!stillMe) setMyPlayerName("");
+    } catch {}
+
+    const pr = await autoPairAfterRosterChange(sq);
+    if (pr.ticketId && pr.ticketId !== mySquadId) {
+      mySquadId = pr.ticketId;
+      try { localStorage.setItem(MY_SQUAD_KEY, pr.ticketId); } catch {}
+    }
+    saveLocalState();
+    toggleTicketRosterEditor(false);
+    refreshAllViews();
+    const now = state.squads[mySquadId];
+    showToast(
+      pr.paired
+        ? `🎉 Team saved and auto-paired into Trio ${mySquadId}${now && now.name ? " (" + now.name + ")" : ""}!`
+        : patch.size === "Trio"
+        ? "✅ Team updated!"
+        : `✅ Team updated (${patch.size}). We'll auto-pair you as soon as other players are free.`
+    );
+  } catch (err) {
+    console.warn("Roster save failed:", err);
+    showToast("❌ " + ((err && err.message) || "Could not save the team — try again."));
+  } finally {
+    savingRoster = false;
+  }
 }
 
 /* ---- Sponsor (1 Million Specialty Coffee): card on the ticket + a popup once a day per phone ---- */
@@ -1089,6 +1200,9 @@ function renderMyTicket() {
   );
 
   renderTicketSlot(sq);
+  const editBtn = $("ticketEditTeamBtn");
+  if (editBtn) editBtn.style.display = rosterEditable(sq) ? "" : "none";
+  if (!rosterEditable(sq) && $("ticketRosterEditBox")) $("ticketRosterEditBox").style.display = "none";
   const pill = $("ticketStatusPill");
   const banner = $("ticketCallBanner");
   const z1Panel = $("ticketZ1BuzzerPanel");
@@ -3117,6 +3231,13 @@ async function adminSaveEdit() {
 
   await adminPatchSquad(id, patch);
   adminCancelEdit();
+  const pr = await autoPairAfterRosterChange(state.squads[id]);
+  if (pr.paired) {
+    saveLocalState();
+    refreshAllViews();
+    showToast(`💾 Saved ${name} and auto-paired into Trio ${pr.ticketId}.`);
+    return;
+  }
   showToast(`💾 Saved ${name}.`);
 }
 
