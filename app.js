@@ -804,7 +804,8 @@ function computeSquadPairing(squads, preferredId, ignoreSlots) {
  * Runs the pairing as ONE Firebase transaction on /squads so two phones registering
  * at the same time can never pair the same squads twice or lose one.
  */
-async function autoPairWaitingSolosAndDuos(preferredSquadId = "", ignoreSlots = false) {
+// Pairing ignores time slots: any waiting Solos/Duos can be merged (organiser decision, Dec 16).
+async function autoPairWaitingSolosAndDuos(preferredSquadId = "", ignoreSlots = true) {
   if (!db) {
     const r = computeSquadPairing(state.squads, preferredSquadId, ignoreSlots);
     if (r.pairedCount > 0) state.squads = r.squads;
@@ -1105,6 +1106,8 @@ async function saveTicketRosterUpdate() {
     showToast("At least one player has to stay on the team.");
     return;
   }
+  // Short teams can't play, so an On Deck team that loses players goes back to Waiting to be paired.
+  if (patch.size !== "Trio" && sq.status === "OnDeck") patch.status = "Waiting";
   savingRoster = true;
   try {
     if (db) await withTimeout(db.ref("squads/" + sq.id).update(patch), 12000, "Saving team");
@@ -1629,9 +1632,18 @@ function updateActiveLanesUI() {
   }
 }
 
+/** Teams must be full Trios to play; Solos/Duos wait to be auto-paired. */
+function isShortTeam(sq) {
+  return !!sq && rosterOf(sq).length < 3;
+}
+
 async function assignSquadToLane(id, targetLane) {
   const sq = state.squads[id];
   if (!sq) return;
+  if (isShortTeam(sq)) {
+    showToast(`👥 ${sq.name} only has ${rosterOf(sq).length} player(s). Teams must be a full Trio to play — they'll be auto-paired.`);
+    return;
+  }
 
   const existing = Object.values(state.squads || {}).find(
     (s) => s.status === "Playing" && s.lane === targetLane && s.id !== id
@@ -1758,7 +1770,7 @@ async function deleteSquadFromQueue(id) {
 }
 
 async function runManualAutoPair(ignoreSlots) {
-  const res = await autoPairWaitingSolosAndDuos("", ignoreSlots === true);
+  const res = await autoPairWaitingSolosAndDuos("", true);
   saveLocalState();
   refreshAllViews();
   showToast(
@@ -1807,6 +1819,8 @@ function renderQueueMarshalList() {
   container.innerHTML = waitingSquads
     .map((s) => {
       const isOnDeck = s.status === "OnDeck";
+      const short = isShortTeam(s);
+      const dis = short ? ' disabled title="Needs a full Trio to play"' : "";
       return `
         <div class="queue-item ${isOnDeck ? "on-deck" : ""}">
           <div>
@@ -1819,7 +1833,8 @@ function renderQueueMarshalList() {
                 isOnDeck ? "var(--xmas-gold)" : "var(--ieee-blue-light)"
               };color:${isOnDeck ? "#0f172a" : "var(--ieee-blue)"};margin-left:4px;">
                 ${isOnDeck ? "⏳ On Deck" : "Waiting"}
-              </span>
+              </span>${short ? `
+              <span style="font-size:0.74rem;font-weight:700;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#b91c1c;margin-left:4px;">👥 Needs teammates</span>` : ""}
             </div>
             <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:3px;">
               Capt. ${escapeHtml(s.captain)}${
@@ -1831,11 +1846,11 @@ function renderQueueMarshalList() {
             ${s.slotLabel || s.zoneNote ? `<div style="margin-top:4px;">${slotBadgeHtml(s)}${s.zoneNote ? ` <small style="color:var(--text-muted)">${escapeHtml(s.zoneNote)}</small>` : ""}</div>` : ""}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" onclick="toggleOnDeckState('${s.id}')">${
+            <button class="btn btn-outline btn-sm" onclick="toggleOnDeckState('${s.id}')"${isOnDeck ? "" : dis}>${
               isOnDeck ? "↩ Waiting" : "⏳ On Deck"
             }</button>
-            <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane A')">📳 Lane A</button>
-            <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane B')">📳 Lane B</button>
+            <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane A')"${dis}>📳 Lane A</button>
+            <button class="btn btn-primary btn-sm" onclick="assignSquadToLane('${s.id}', 'Lane B')"${dis}>📳 Lane B</button>
             <button class="btn btn-ghost btn-sm" onclick="deleteSquadFromQueue('${s.id}')" title="Remove Squad">✕</button>
           </div>
         </div>
@@ -1848,6 +1863,10 @@ async function toggleOnDeckState(id) {
   const sq = state.squads[id];
   if (!sq) return;
   const nextStatus = sq.status === "OnDeck" ? "Waiting" : "OnDeck";
+  if (nextStatus === "OnDeck" && isShortTeam(sq)) {
+    showToast(`👥 ${sq.name} only has ${rosterOf(sq).length} player(s). Teams must be a full Trio to play — they'll be auto-paired.`);
+    return;
+  }
   const patch = {
     status: nextStatus,
     lane: "",

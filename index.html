@@ -396,7 +396,7 @@
           <!-- Collapsible Roster Update Box (Great for Solo/Duo pairing updates) -->
           <div id="ticketRosterEditBox" style="display:none;margin-top:14px;padding:14px;border-radius:var(--radius-md);background:var(--bg-page);border:1px solid var(--border-light);">
             <div style="font-weight:800;font-size:0.88rem;color:var(--ieee-blue-dark);margin-bottom:4px;">Edit Your Team</div>
-            <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:12px;">Tick "Not coming" for anyone who can't attend, or fill an empty row to add someone. If your team ends up with fewer than 3 players, we'll auto-pair you with other players to make a Trio.</div>
+            <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:12px;">Tick "Not coming" for anyone who can't attend, or fill an empty row to add someone. Teams play as a Trio only: if you end up with fewer than 3 players, we'll auto-pair you with other players right away, and you'll wait in the queue until a Trio is complete.</div>
             <div class="form-group" style="margin-bottom:10px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <label class="form-label" style="margin:0;">Player 1 · Captain</label>
@@ -1397,7 +1397,6 @@
             <button class="btn btn-primary btn-sm" onclick="adminCallNext()">📣 Call Next Squad</button>
             <button class="btn btn-green btn-sm" onclick="finishActiveMatch()">✅ Finish Active Match</button>
             <button class="btn btn-outline btn-sm" onclick="runManualAutoPair()">🤝 Auto-pair Solos &amp; Duos</button>
-            <button class="btn btn-ghost btn-sm" onclick="runManualAutoPair(true)" title="Pair even when preferred slots differ">🤝 Pair ignoring slots</button>
           </div>
           <div class="admin-actions" id="adminQueueFilters" style="margin-bottom:10px;"></div>
           <input type="text" id="adminQueueSearch" class="form-control" placeholder="Search by squad, captain, phone or ID…" oninput="renderAdminQueue()" />
