@@ -14,7 +14,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script defer src="firebase-config.js?v=20261211a"></script>
   <script defer src="trivia-data.js?v=20261216tv3"></script>
-  <script defer src="app.js?v=20261216tv4"></script>
+  <script defer src="app.js?v=20261216po1"></script>
 
   <script>
     (function () {
@@ -25,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261216tv4">
+  <link rel="stylesheet" href="style.css?v=20261216po1">
 </head>
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
@@ -479,6 +479,7 @@
          SCREEN 5: PUBLIC LIVE STANDINGS (CLEAN & SIMPLE)
          ==================================================================== -->
     <section id="screen-standings" class="screen">
+      <div class="card" id="playoffBracket" style="display:none;"></div>
       <div class="card">
         <div class="section-head">
           <h2 class="section-title">🏆 Live Standings</h2>
@@ -1363,6 +1364,7 @@
         <button class="admin-tab" data-tab="queue" onclick="setAdminTab('queue')">🧩 Queue Control</button>
         <button class="admin-tab" data-tab="arena" onclick="setAdminTab('arena')">🏟️ Arena</button>
         <button class="admin-tab" data-tab="squads" onclick="setAdminTab('squads')">👥 Squads</button>
+        <button class="admin-tab" data-tab="playoff" onclick="setAdminTab('playoff')">🏆 Top 4 Playoff</button>
         <button class="admin-tab" data-tab="content" onclick="setAdminTab('content')">📝 Event Content</button>
         <button class="admin-tab" data-tab="trivia" onclick="setAdminTab('trivia')">🧠 Trivia</button>
         <button class="admin-tab" data-tab="data" onclick="setAdminTab('data')">🛠 Data &amp; Backend</button>
@@ -1594,6 +1596,14 @@
           </div>
           <div id="tmList"></div>
           <div id="tmPager" class="tm-pager"></div>
+        </div>
+      </div>
+
+      <!-- TAB: TOP 4 PLAYOFF -->
+      <div class="admin-pane" id="adminPane-playoff">
+        <div class="card">
+          <h2 class="section-title" style="margin-bottom:10px;">🏆 Top 4 Playoff</h2>
+          <div id="adminPlayoffPanel"></div>
         </div>
       </div>
 

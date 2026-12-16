@@ -1392,3 +1392,24 @@ body.tv-mode .projector-overlay { cursor: none; }
 .sponsor-popup-box { width: 100%; max-width: 380px; text-align: center; background: linear-gradient(135deg, #3b2314, #6b3f22); color: #fff7ee; border-radius: var(--radius-xl); padding: 22px 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.45); }
 .sponsor-popup-box .sponsor-text { text-align: center; }
 .sponsor-ig { display: inline-block; margin-top: 4px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.15); color: #ffd9a8; font-weight: 800; font-size: 0.88rem; text-decoration: none; }
+
+/* ---- Top 4 Playoff ---- */
+.playoff-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px; }
+.playoff-card.live { outline:2px solid #22c55e; }
+.playoff-card.done { opacity:0.92; }
+.playoff-score-row { display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:0.85rem; font-weight:700; }
+.playoff-score-row span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.playoff-score-row input { width:80px; flex:none; padding:6px 8px; }
+.playoff-podium { display:grid; gap:6px; margin:12px 0; }
+.playoff-podium-row { display:flex; gap:12px; align-items:center; background:var(--bg-subtle, #f1f5f9); border-radius:12px; padding:8px 12px; font-size:1rem; }
+.playoff-podium-row span { width:70px; font-weight:800; }
+.pb-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
+.pb-col-title { font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted, #64748b); margin-bottom:6px; }
+.pb-match { border:1px solid var(--border, #e2e8f0); border-radius:14px; padding:8px 10px; margin-bottom:10px; }
+.pb-match.live { border-color:#22c55e; box-shadow:0 0 0 2px rgba(34,197,94,0.25); }
+.pb-label { font-size:0.75rem; font-weight:800; color:var(--text-secondary, #475569); margin-bottom:4px; }
+.pb-team { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-weight:700; }
+.pb-team small { color:var(--text-muted, #64748b); }
+.pb-team.win { color:var(--ieee-blue-dark, #004c75); }
+.pb-team.lose { color:var(--text-muted, #64748b); font-weight:600; }
+.pb-team b { font-family:'JetBrains Mono', monospace; }

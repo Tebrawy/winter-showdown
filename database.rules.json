@@ -78,6 +78,9 @@
         ".validate": "newData.isString() && newData.val().length <= 400000"
       }
     },
+    "playoff": {
+      ".write": "auth != null"
+    },
     "sheetImports": {
       ".write": "auth != null"
     }
