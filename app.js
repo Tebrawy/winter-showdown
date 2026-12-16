@@ -102,7 +102,8 @@ let state = {
       buzzedAtMs: 0
     }
   },
-  zone1Images: {}
+  zone1Images: {},
+  playoff: {}
 };
 
 // Build zone1 state from a remote/local snapshot. The shipped bank is used unless the admin saved a custom one.
@@ -378,6 +379,12 @@ async function initFirebaseConnection() {
       }
     });
 
+    fbListen("playoff", (snap) => {
+      state.playoff = snap.val() || {};
+      saveLocalState();
+      refreshAllViews();
+    });
+
     fbListen("zone1", (snap) => {
       if (snap.exists()) {
         state.zone1 = buildZone1State(snap.val());
@@ -418,6 +425,7 @@ function loadLocalState() {
       state.eventInfo = { ...DEFAULT_EVENT_INFO, ...(parsed.eventInfo || {}) };
       state.squads = parsed.squads || {};
       state.timer = { ...state.timer, ...(parsed.timer || {}) };
+      state.playoff = parsed.playoff || {};
       if (parsed.zone1) {
         state.zone1 = buildZone1State(parsed.zone1);
       }
@@ -450,6 +458,7 @@ function refreshAllViews() {
   renderMyTicket();
   renderBuzzerPadUI();
   renderStandings();
+  renderPlayoffBracket();
   renderQueueMarshalList();
   updateActiveLanesUI();
   renderZone1RefereePanel();
@@ -1390,7 +1399,9 @@ function acknowledgeCallUp() {
    7. PUBLIC STANDINGS
    ========================================================================== */
 function renderStandings() {
-  const list = Object.values(state.squads || {}).sort((a, b) => (b.total || 0) - (a.total || 0));
+  const list = Object.values(state.squads || {})
+    .map(qualView)
+    .sort((a, b) => (b.total || 0) - (a.total || 0));
   const tbody = $("standingsBody");
   if (!tbody) return;
   if (!list.length) {
@@ -2885,6 +2896,7 @@ function setAdminTab(tab) {
   document.querySelectorAll(".admin-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".admin-pane").forEach(p => p.classList.toggle("active", p.id === "adminPane-" + tab));
   if (tab === "trivia") renderAdminTrivia();
+  if (tab === "playoff") renderAdminPlayoff();
   if (tab === "data" || tab === "queue") renderSheetSync();
   renderAdminPanel();
 }
@@ -2937,6 +2949,7 @@ function renderAdminPanel() {
   renderAdminQueue();
   renderAdminArena();
   renderAdminSquads();
+  renderAdminPlayoff();
 }
 
 function renderAdminOverview() {
@@ -3318,6 +3331,7 @@ function adminImportBackup(input) {
       if (data.eventInfo) state.eventInfo = { ...DEFAULT_EVENT_INFO, ...data.eventInfo };
       if (data.timer) state.timer = { ...state.timer, ...data.timer };
       if (data.zone1) state.zone1 = { ...state.zone1, ...data.zone1 };
+      if (data.playoff) state.playoff = data.playoff;
       saveLocalState();
 
       if (db) {
@@ -3325,6 +3339,7 @@ function adminImportBackup(input) {
         if (data.eventInfo) await db.ref("eventInfo").set(state.eventInfo);
         if (data.timer) await db.ref("timer").set(state.timer);
         if (data.zone1) await db.ref("zone1").set(state.zone1);
+        if (data.playoff) await db.ref("playoff").set(data.playoff);
       }
       adminCancelEdit();
       renderWelcomeContent();
@@ -4161,7 +4176,8 @@ function buzzAccess(sq) {
 
 /* ---- Ticket: who am I + zone assignments ---- */
 function leaderboardRank(sq) {
-  const all = Object.values(state.squads || {});
+  sq = qualView(sq);
+  const all = Object.values(state.squads || {}).map(qualView);
   const better = all.filter((s) => (s.total || 0) > (sq.total || 0)).length;
   const tied = all.filter((s) => s.id !== sq.id && (s.total || 0) === (sq.total || 0)).length;
   return { rank: better + 1, of: all.length, tied: tied > 0 };
@@ -4170,11 +4186,20 @@ function leaderboardRank(sq) {
 function renderTicketRank(sq) {
   const box = $("ticketRankBox");
   if (!box) return;
-  if (!sq || (sq.status !== "Finished" && sq.status !== "Scored")) {
+  if (!sq || ((sq.status !== "Finished" && sq.status !== "Scored") && !playoffFinalRanks()[sq.id])) {
     box.style.display = "none";
     return;
   }
   const r = leaderboardRank(sq);
+  const pr = playoffFinalRanks()[sq.id];
+  if (pr) {
+    const pm = pr === 1 ? "🥇" : pr === 2 ? "🥈" : pr === 3 ? "🥉" : "🏅";
+    box.style.display = "block";
+    box.innerHTML = `<div class="rank-label">Top 4 Playoff — final rank</div>
+    <div class="rank-num">${pm} #${pr}<small> of 4</small></div>
+    <div class="rank-sub">Decided by the playoff matches.</div>`;
+    return;
+  }
   const medal = r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : "🏁";
   box.style.display = "block";
   box.innerHTML = `<div class="rank-label">Your leaderboard position</div>
@@ -5622,3 +5647,445 @@ Object.assign(window, {
 });
 
 window.addEventListener("DOMContentLoaded", initApp);
+
+/* ==========================================================================
+   TOP 4 PLAYOFF: semi-finals (#1 v #4, #2 v #3), then a Final for 1st/2nd
+   and a 3rd-place match for 3rd/4th. Every top-4 team plays exactly 2 matches.
+   Stored in Firebase /playoff:
+     seeds:   [id1, id2, id3, id4]           (locked from the standings)
+     matches: { sf1|sf2|third|final: { a, b, scoreA, scoreB, winner, loser } }
+     saved:   { squadId: qualifying scores } (kept while a team plays a playoff match)
+     active:  match key currently in the arena, or ""
+   A playoff match runs through the normal arena (lanes, buzzer, stations, scorekeeper):
+   "Send to arena" parks the team's qualifying scores in saved/ and zeroes them,
+   "Record result" reads the match totals and puts the qualifying scores back.
+   ========================================================================== */
+const PLAYOFF_ORDER = ["sf1", "sf2", "third", "final"];
+const PLAYOFF_LABEL = {
+  sf1: "Semi-final 1 · #1 vs #4",
+  sf2: "Semi-final 2 · #2 vs #3",
+  third: "3rd-place match",
+  final: "Final"
+};
+const QUAL_FIELDS = ["z1", "z2", "z3", "bonus", "total"];
+
+function playoffState() {
+  const p = state.playoff || {};
+  return {
+    seeds: Array.isArray(p.seeds) ? p.seeds : p.seeds ? Object.values(p.seeds) : [],
+    matches: p.matches || {},
+    saved: p.saved || {},
+    active: p.active || ""
+  };
+}
+
+// Squad as it stands on the qualifying leaderboard (its saved scores while it plays a playoff match).
+function qualView(sq) {
+  const saved = sq && (state.playoff || {}).saved && state.playoff.saved[sq.id];
+  return saved ? { ...sq, ...saved } : sq;
+}
+
+function qualifyingTop4() {
+  return Object.values(state.squads || {})
+    .map(qualView)
+    .filter((s) => s.status === "Scored" || s.status === "Finished" || (state.playoff.saved || {})[s.id])
+    .sort((a, b) => (b.total || 0) - (a.total || 0))
+    .slice(0, 4);
+}
+
+// Who plays in each match (null until the semi-finals that feed it are decided).
+function playoffPairings(p) {
+  p = p || playoffState();
+  const [s1, s2, s3, s4] = p.seeds;
+  const m = p.matches;
+  return {
+    sf1: s1 && s4 ? [s1, s4] : null,
+    sf2: s2 && s3 ? [s2, s3] : null,
+    final: m.sf1 && m.sf1.winner && m.sf2 && m.sf2.winner ? [m.sf1.winner, m.sf2.winner] : null,
+    third: m.sf1 && m.sf1.loser && m.sf2 && m.sf2.loser ? [m.sf1.loser, m.sf2.loser] : null
+  };
+}
+
+function playoffFinalRanks() {
+  const m = playoffState().matches;
+  const out = {};
+  if (m.final && m.final.winner) {
+    out[m.final.winner] = 1;
+    out[m.final.loser] = 2;
+  }
+  if (m.third && m.third.winner) {
+    out[m.third.winner] = 3;
+    out[m.third.loser] = 4;
+  }
+  return out;
+}
+
+function playoffSquadName(id) {
+  const sq = state.squads[id];
+  return sq ? sq.name : id || "TBD";
+}
+
+function playoffSeedOf(id) {
+  const i = playoffState().seeds.indexOf(id);
+  return i >= 0 ? `#${i + 1}` : "";
+}
+
+async function playoffWrite(path, value) {
+  // Mirror locally first so the screen updates even if Firebase is slow.
+  const parts = path.split("/").filter(Boolean);
+  state.playoff = state.playoff || {};
+  let node = state.playoff;
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (typeof node[parts[i]] !== "object" || node[parts[i]] === null) node[parts[i]] = {};
+    node = node[parts[i]];
+  }
+  if (parts.length) {
+    if (value === null) delete node[parts[parts.length - 1]];
+    else node[parts[parts.length - 1]] = value;
+  } else {
+    state.playoff = value || {};
+  }
+  saveLocalState();
+  refreshAllViews();
+  if (db) {
+    try {
+      await db.ref("playoff" + (path ? "/" + path : "")).set(value);
+    } catch (e) {
+      showToast(
+        /permission/i.test(String((e && (e.code || e.message)) || ""))
+          ? "⚠️ Firebase blocked /playoff — publish the new database.rules.json in the Firebase console."
+          : "⚠️ Playoff not saved: " + ((e && e.message) || e)
+      );
+      throw e;
+    }
+  }
+}
+
+async function playoffLockTop4() {
+  const p = playoffState();
+  if (Object.keys(p.matches).length || p.active) {
+    showToast("⚠️ The playoff already started. Reset it first to re-seed.");
+    return;
+  }
+  const top = qualifyingTop4();
+  if (top.length < 4) {
+    showToast("⚠️ Need at least 4 scored squads to lock the Top 4.");
+    return;
+  }
+  const all = Object.values(state.squads || {}).map(qualView);
+  const fifth = all.filter((s) => !top.includes(s)).sort((a, b) => (b.total || 0) - (a.total || 0))[0];
+  const tieNote =
+    fifth && (fifth.total || 0) === (top[3].total || 0)
+      ? `\n\n⚠️ ${fifth.name} is TIED with #4 ${top[3].name} on ${top[3].total} pts. Fix the seeds with the dropdowns after locking if needed.`
+      : "";
+  const lines = top.map((s, i) => `#${i + 1} ${s.name} (${s.total || 0} pts)`).join("\n");
+  if (!confirm(`Lock these 4 squads into the playoff?\n\n${lines}${tieNote}`)) return;
+  await playoffWrite("", { seeds: top.map((s) => s.id), lockedAt: Date.now() });
+  showToast("🔒 Top 4 locked. Semi-final 1: #1 vs #4, Semi-final 2: #2 vs #3.");
+}
+
+async function playoffSetSeed(idx, id) {
+  const p = playoffState();
+  if (Object.keys(p.matches).length || p.active) {
+    showToast("⚠️ Seeds can't change once a playoff match started.");
+    renderAdminPlayoff();
+    return;
+  }
+  const seeds = p.seeds.slice();
+  const other = seeds.indexOf(id);
+  if (other >= 0) seeds[other] = seeds[idx]; // picking a team already seeded swaps the two
+  seeds[idx] = id;
+  await playoffWrite("seeds", seeds);
+}
+
+async function playoffSendToArena(key) {
+  const p = playoffState();
+  const pair = playoffPairings(p)[key];
+  if (!pair) return;
+  if (p.active && p.active !== key) {
+    showToast(`⚠️ ${PLAYOFF_LABEL[p.active]} is still in the arena. Record its result first.`);
+    return;
+  }
+  const squads = Object.values(state.squads || {});
+  const busy = squads.filter((s) => s.status === "Playing" && !pair.includes(s.id));
+  if (busy.length) {
+    showToast(`⚠️ ${busy.map((s) => s.name).join(" & ")} still in a lane. Finish them first.`);
+    return;
+  }
+  const missing = pair.filter((id) => !state.squads[id]);
+  if (missing.length) {
+    showToast("⚠️ A playoff squad was deleted: " + missing.join(", "));
+    return;
+  }
+  if (!confirm(`Send ${PLAYOFF_LABEL[key]} to the arena?\n\nLane A: ${playoffSquadName(pair[0])}\nLane B: ${playoffSquadName(pair[1])}\n\nTheir leaderboard scores are kept aside and their match scores start from 0.`)) return;
+
+  const saved = { ...p.saved };
+  const lanes = ["Lane A", "Lane B"];
+  for (let i = 0; i < 2; i++) {
+    const sq = state.squads[pair[i]];
+    if (!saved[sq.id]) {
+      const snap = { rawInputs: sq.rawInputs || {}, status: sq.status === "Playing" ? "Scored" : sq.status };
+      QUAL_FIELDS.forEach((f) => (snap[f] = sq[f] || 0));
+      saved[sq.id] = snap;
+    }
+  }
+  await playoffWrite("saved", saved);
+  await playoffWrite("active", key);
+  for (let i = 0; i < 2; i++) {
+    const sq = state.squads[pair[i]];
+    const patch = { z1: 0, z2: 0, z3: 0, bonus: 0, total: 0, rawInputs: {}, status: "Playing", lane: lanes[i], callNonce: (sq.callNonce || 0) + 1 };
+    Object.assign(sq, patch);
+    if (db) await db.ref("squads/" + sq.id).update(patch);
+  }
+  saveLocalState();
+  refreshAllViews();
+  showToast(`🏟️ ${PLAYOFF_LABEL[key]} is in the arena. Run the round as usual, then Record result.`);
+}
+
+// Live (or typed) match score of one side.
+function playoffInputScore(key, side) {
+  const el = $(`po_${key}_${side}`);
+  const v = el ? parseInt(el.value, 10) : NaN;
+  return Number.isFinite(v) ? v : null;
+}
+
+async function playoffRecordResult(key, forcedWinnerSide) {
+  const p = playoffState();
+  const pair = playoffPairings(p)[key];
+  if (!pair) return;
+  const scoreA = playoffInputScore(key, "A");
+  const scoreB = playoffInputScore(key, "B");
+  if (scoreA === null || scoreB === null) {
+    showToast("⚠️ Enter both match scores.");
+    return;
+  }
+  let side = forcedWinnerSide;
+  if (!side) {
+    if (scoreA === scoreB) {
+      showToast("🤝 Tied — pick the winner with the tie-break buttons.");
+      renderAdminPlayoff(key);
+      return;
+    }
+    side = scoreA > scoreB ? "A" : "B";
+  }
+  const winner = side === "A" ? pair[0] : pair[1];
+  const loser = side === "A" ? pair[1] : pair[0];
+  const nameW = playoffSquadName(winner);
+  if (!confirm(`${PLAYOFF_LABEL[key]} result:\n\n${playoffSquadName(pair[0])} ${scoreA} — ${scoreB} ${playoffSquadName(pair[1])}\n\nWinner: ${nameW}${scoreA === scoreB ? " (tie-break)" : ""}`)) return;
+
+  const breakdown = (id) => {
+    const sq = state.squads[id] || {};
+    return { z1: sq.z1 || 0, z2: sq.z2 || 0, z3: sq.z3 || 0, bonus: sq.bonus || 0 };
+  };
+  const result = {
+    a: pair[0],
+    b: pair[1],
+    scoreA,
+    scoreB,
+    winner,
+    loser,
+    tieBreak: scoreA === scoreB,
+    zonesA: breakdown(pair[0]),
+    zonesB: breakdown(pair[1]),
+    at: Date.now()
+  };
+  delete playoffDraft[key + "A"];
+  delete playoffDraft[key + "B"];
+  if (playoffTieKey === key) playoffTieKey = "";
+  await playoffWrite("matches/" + key, result);
+  if (p.active === key) await playoffRestore(pair);
+  const ranks = playoffFinalRanks();
+  showToast(
+    Object.keys(ranks).length === 4
+      ? `🏆 Playoff complete! Champions: ${playoffSquadName(Object.keys(ranks).find((id) => ranks[id] === 1))}`
+      : `✅ ${nameW} wins ${PLAYOFF_LABEL[key]}.`
+  );
+}
+
+// Give the squads back their qualifying scores and take them out of the lanes.
+async function playoffRestore(ids) {
+  const p = playoffState();
+  const saved = { ...p.saved };
+  for (const id of ids) {
+    const sq = state.squads[id];
+    const snap = saved[id];
+    if (sq && snap) {
+      const patch = { rawInputs: snap.rawInputs || {}, status: snap.status || "Scored", lane: "" };
+      QUAL_FIELDS.forEach((f) => (patch[f] = snap[f] || 0));
+      Object.assign(sq, patch);
+      if (db) await db.ref("squads/" + id).update(patch);
+    }
+    delete saved[id];
+  }
+  await playoffWrite("saved", Object.keys(saved).length ? saved : null);
+  await playoffWrite("active", null);
+}
+
+async function playoffCancelActive() {
+  const p = playoffState();
+  if (!p.active) return;
+  if (!confirm(`Stop ${PLAYOFF_LABEL[p.active]} without a result? Both teams get their leaderboard scores back and leave the lanes.`)) return;
+  const pair = playoffPairings(p)[p.active] || Object.keys(p.saved);
+  await playoffRestore(pair);
+  showToast("↩ Playoff match cancelled.");
+}
+
+async function playoffUndoResult(key) {
+  const p = playoffState();
+  const later = key === "sf1" || key === "sf2" ? ["third", "final"].filter((k) => p.matches[k]) : [];
+  if (later.length || p.active === "third" || p.active === "final") {
+    showToast("⚠️ Undo the Final / 3rd-place result first.");
+    return;
+  }
+  if (!confirm(`Clear the result of ${PLAYOFF_LABEL[key]}?`)) return;
+  await playoffWrite("matches/" + key, null);
+}
+
+async function playoffReset() {
+  const p = playoffState();
+  if (!confirm("Reset the whole Top 4 playoff? All playoff results are cleared (leaderboard scores are kept).")) return;
+  if (Object.keys(p.saved).length) await playoffRestore(Object.keys(p.saved));
+  await playoffWrite("", null);
+  showToast("↺ Playoff reset.");
+}
+
+/* ---- Admin tab ---- */
+let playoffTieKey = "";
+const playoffDraft = {}; // score boxes staff typed in, kept across re-renders
+function renderAdminPlayoff(tieKey) {
+  if (typeof tieKey === "string") playoffTieKey = tieKey;
+  const el = $("adminPlayoffPanel");
+  if (!el) return;
+  const pane = $("adminPane-playoff");
+  if (pane && !pane.classList.contains("active")) return;
+  // Don't wipe score boxes while staff are typing in them.
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+
+  const p = playoffState();
+  if (p.seeds.length < 4) {
+    const top = qualifyingTop4();
+    el.innerHTML = `
+      <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:10px;">When qualifying is over, lock the Top 4 from the standings. Semi-finals are <b>#1 vs #4</b> and <b>#2 vs #3</b>; the winners play the <b>Final</b> (1st/2nd) and the losers play the <b>3rd-place match</b> (3rd/4th). Every team plays 2 matches.</p>
+      <div style="margin-bottom:10px;">${
+        top.length
+          ? top.map((s, i) => `<div style="font-weight:700;">#${i + 1} ${escapeHtml(s.name)} <small style="color:var(--text-muted)">${s.total || 0} pts</small></div>`).join("")
+          : `<div style="color:var(--text-muted)">No scored squads yet.</div>`
+      }</div>
+      <button class="btn btn-primary btn-sm" onclick="playoffLockTop4()" ${top.length < 4 ? "disabled" : ""}>🔒 Lock Top 4 &amp; start playoff</button>`;
+    return;
+  }
+
+  const started = Object.keys(p.matches).length || p.active;
+  const allIds = Object.values(state.squads || {})
+    .map(qualView)
+    .sort((a, b) => (b.total || 0) - (a.total || 0));
+  const seedRow = p.seeds
+    .map(
+      (id, i) => `<div class="form-group" style="margin-bottom:6px;"><label class="form-label">Seed #${i + 1}</label>
+        <select class="form-control" ${started ? "disabled" : ""} onchange="playoffSetSeed(${i}, this.value)">${allIds
+          .map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === id ? "selected" : ""}>${escapeHtml(s.name)} · ${s.total || 0} pts</option>`)
+          .join("")}</select></div>`
+    )
+    .join("");
+
+  const pairs = playoffPairings(p);
+  const cards = PLAYOFF_ORDER.map((key) => {
+    const pair = pairs[key];
+    const res = p.matches[key];
+    const head = `<div style="font-weight:800;margin-bottom:6px;">${PLAYOFF_LABEL[key]}</div>`;
+    if (!pair) {
+      return `<div class="admin-lane-card playoff-card">${head}<div style="color:var(--text-muted)">Waiting for both semi-finals.</div></div>`;
+    }
+    const nm = (id) => `${playoffSeedOf(id)} ${escapeHtml(playoffSquadName(id))}`;
+    if (res) {
+      const w = (id) => (id === res.winner ? "font-weight:800;color:var(--ieee-blue-dark);" : "color:var(--text-secondary);");
+      return `<div class="admin-lane-card playoff-card done">${head}
+        <div style="${w(res.a)}">${res.a === res.winner ? "🏆 " : ""}${nm(res.a)} — ${res.scoreA}</div>
+        <div style="${w(res.b)}">${res.b === res.winner ? "🏆 " : ""}${nm(res.b)} — ${res.scoreB}</div>
+        ${res.tieBreak ? `<div style="font-size:0.75rem;color:var(--text-muted)">Decided by tie-break</div>` : ""}
+        <div class="admin-actions" style="margin-top:8px;"><button class="btn btn-ghost btn-xs" onclick="playoffUndoResult('${key}')">↺ Undo result</button></div>
+      </div>`;
+    }
+    const live = p.active === key;
+    const sqA = state.squads[pair[0]] || {};
+    const sqB = state.squads[pair[1]] || {};
+    const statusLine = live
+      ? `🟢 In the arena · ${[sqA, sqB].every((s) => s.status === "Scored") ? "both scored ✅" : "scores update live from the stations"}`
+      : p.active
+      ? "Waiting for the match in the arena to finish."
+      : "Not started.";
+    const draft = (side, sq) => (playoffDraft[key + side] !== undefined ? playoffDraft[key + side] : live ? sq.total || 0 : "");
+    const valA = draft("A", sqA);
+    const valB = draft("B", sqB);
+    const tie = playoffTieKey === key;
+    return `<div class="admin-lane-card playoff-card ${live ? "live" : ""}">${head}
+      <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:8px;">${statusLine}</div>
+      <div class="playoff-score-row"><span>Lane A · ${nm(pair[0])}</span><input type="number" class="form-control" id="po_${key}_A" value="${valA}" placeholder="pts" oninput="playoffDraft['${key}A']=this.value" /></div>
+      <div class="playoff-score-row"><span>Lane B · ${nm(pair[1])}</span><input type="number" class="form-control" id="po_${key}_B" value="${valB}" placeholder="pts" oninput="playoffDraft['${key}B']=this.value" /></div>
+      <div class="admin-actions" style="margin-top:8px;">
+        ${!live && !p.active ? `<button class="btn btn-primary btn-xs" onclick="playoffSendToArena('${key}')">🏟️ Send to arena</button>` : ""}
+        <button class="btn btn-green btn-xs" onclick="playoffRecordResult('${key}')">✅ Record result</button>
+        ${live ? `<button class="btn btn-ghost btn-xs" onclick="playoffCancelActive()">✖ Cancel match</button>` : ""}
+      </div>
+      ${
+        tie
+          ? `<div style="margin-top:8px;font-size:0.8rem;font-weight:700;">🤝 Tied — who wins the tie-break?</div>
+        <div class="admin-actions"><button class="btn btn-outline btn-xs" onclick="playoffRecordResult('${key}','A')">${escapeHtml(playoffSquadName(pair[0]))}</button>
+        <button class="btn btn-outline btn-xs" onclick="playoffRecordResult('${key}','B')">${escapeHtml(playoffSquadName(pair[1]))}</button></div>`
+          : ""
+      }
+    </div>`;
+  }).join("");
+
+  el.innerHTML = `
+    <div class="form-row-2" style="margin-bottom:10px;">${seedRow}</div>
+    ${started ? `<div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;">Seeds are locked because a playoff match started.</div>` : ""}
+    <div class="playoff-grid">${cards}</div>
+    ${playoffPodiumHtml()}
+    <div class="admin-actions" style="margin-top:12px;"><button class="btn btn-ghost btn-sm" onclick="playoffReset()">↺ Reset playoff</button></div>`;
+}
+
+function playoffPodiumHtml() {
+  const ranks = playoffFinalRanks();
+  const ids = Object.keys(ranks).sort((a, b) => ranks[a] - ranks[b]);
+  if (!ids.length) return "";
+  const medal = ["", "🥇", "🥈", "🥉", "🏅"];
+  return `<div class="playoff-podium">${ids
+    .map((id) => `<div class="playoff-podium-row"><span>${medal[ranks[id]]} ${ranks[id]}${["", "st", "nd", "rd", "th"][ranks[id]]}</span><b>${escapeHtml(playoffSquadName(id))}</b></div>`)
+    .join("")}</div>`;
+}
+
+/* ---- Public bracket on the Standings screen ---- */
+function renderPlayoffBracket() {
+  const el = $("playoffBracket");
+  if (!el) return;
+  const p = playoffState();
+  if (p.seeds.length < 4) {
+    el.style.display = "none";
+    return;
+  }
+  el.style.display = "block";
+  const pairs = playoffPairings(p);
+  const box = (key) => {
+    const pair = pairs[key];
+    const res = p.matches[key];
+    const live = p.active === key;
+    const row = (id, score) => {
+      const cls = res ? (id === res.winner ? "win" : "lose") : "";
+      return `<div class="pb-team ${cls}"><span>${id ? `<small>${playoffSeedOf(id)}</small> ${escapeHtml(playoffSquadName(id))}` : "TBD"}</span><b>${
+        res ? score : live && id ? (state.squads[id] || {}).total || 0 : ""
+      }</b></div>`;
+    };
+    return `<div class="pb-match ${live ? "live" : ""}"><div class="pb-label">${PLAYOFF_LABEL[key]}${live ? " · 🟢 LIVE" : ""}</div>${row(
+      pair && pair[0],
+      res && res.scoreA
+    )}${row(pair && pair[1], res && res.scoreB)}</div>`;
+  };
+  el.innerHTML = `
+    <div class="section-head"><h2 class="section-title">🏆 Top 4 Playoff</h2></div>
+    ${playoffPodiumHtml()}
+    <div class="pb-grid">
+      <div class="pb-col"><div class="pb-col-title">Semi-finals</div>${box("sf1")}${box("sf2")}</div>
+      <div class="pb-col"><div class="pb-col-title">Placement</div>${box("final")}${box("third")}</div>
+    </div>`;
+}
