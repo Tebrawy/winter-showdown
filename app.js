@@ -1195,7 +1195,7 @@ function renderTicketQPic() {
       ticketPicWatch = { id, off: () => ref.off("value", cb) };
     } catch {}
   }
-  const shown = !!item && state.zone1.revealed !== false;
+  const shown = !!item && state.zone1.revealed !== false && z1RoundStarted();
   const pic = shown ? z1PicFor(item) : "";
   const vis = shown && item.vis ? String(item.vis) : "";
   const visEl = $("ticketQVis");
@@ -2283,7 +2283,16 @@ function syncRefClockUI() {
 }
 
 setInterval(syncRefClockUI, 200);
-setInterval(tickProjector, 200);
+setInterval(() => {
+  // When the round clock starts or is reset, the TV and the players' pictures switch on / off.
+  const started = z1RoundStarted();
+  if (started !== z1WasStarted) {
+    z1WasStarted = started;
+    renderProjector();
+    renderTicketQPic();
+  }
+  tickProjector();
+}, 200);
 
 async function updateTimerState(patch) {
   state.timer = { ...state.timer, ...patch };
@@ -3644,14 +3653,16 @@ function renderProjector() {
   const list = z1List();
   const item = z1CurrentItem() || { q: "—", a: "" };
   const z = state.zone1;
-  const shown = z.revealed !== false;
+  const started = z1RoundStarted();
+  const shown = z.revealed !== false && started;
   const parts = z1SplitHint(item);
-  setText("projCat", item.cat || "Zone 1 · Trivia");
-  setText("projQNum", list.length ? `Q ${z1CurIdx() + 1}` : "");
+  setText("projCat", started ? item.cat || "Zone 1 · Trivia" : "Zone 1 · Trivia");
+  setText("projQNum", started && list.length ? `Q ${z1CurIdx() + 1}` : "");
+  ov.classList.toggle("waiting", !started);
   const qEl = $("projQuestion");
   const pEl = $("projPic");
   if (qEl) {
-    qEl.textContent = shown ? parts.q : "Get ready… · استعدوا…";
+    qEl.textContent = shown ? parts.q : started ? "Get ready… · استعدوا…" : "⏳ Waiting for the round to start…\nفي انتظار بداية الجولة…";
     qEl.classList.toggle("proj-hidden", !shown);
   }
   const pic = shown ? z1PicFor(item) : "";
@@ -3673,7 +3684,7 @@ function renderProjector() {
   }
   const aEl = $("projAnswer");
   if (aEl) {
-    const on = z.answerShown && item.a;
+    const on = started && z.answerShown && item.a;
     aEl.textContent = on ? "✅ " + item.a : "";
     aEl.style.display = on ? "block" : "none";
   }
@@ -3698,6 +3709,13 @@ function renderProjector() {
   if (projLastBuzzAt !== null && buzzAt && buzzAt !== projLastBuzzAt) playChime(bz.lockedSide === "A" ? 880 : 660, 0.4);
   projLastBuzzAt = buzzAt;
   tickProjector();
+}
+
+// A round has started once the central clock runs (or has run and is paused / at 0:00). Until then nothing is shown.
+let z1WasStarted = null;
+function z1RoundStarted() {
+  const dur = state.timer.durationSec || 120;
+  return !!state.timer.running || getRemainingSeconds() < dur;
 }
 
 // Runs 5x a second: the big central clock ring on the TV.

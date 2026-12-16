@@ -1209,6 +1209,7 @@ th {
 .projector-overlay.has-pic .proj-question { font-size: clamp(1.3rem, 3vw, 3.6rem); }
 .proj-pic { max-width: 80vw; max-height: 46vh; min-height: 0; flex-shrink: 1; object-fit: contain; border-radius: 18px; background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,0.45); }
 .proj-hidden { color: #64748b; font-size: clamp(1.6rem, 4vw, 4.4rem); }
+.projector-overlay.waiting .proj-hidden { color: #e2e8f0; font-size: clamp(2rem, 5vw, 5.6rem); }
 .proj-hint { font-size: clamp(1.2rem, 2.8vw, 3.2rem); font-weight: 800; color: #1e1b0b; background: #fbbf24; border-radius: 16px; padding: 1vh 2.4vw; white-space: pre-line; max-width: 86vw; animation: projPop 0.35s ease-out; }
 .proj-answer { font-size: clamp(1.5rem, 3.8vw, 4.4rem); font-weight: 800; color: #052e16; background: #4ade80; border-radius: 18px; padding: 1.4vh 3vw; white-space: pre-line; max-width: 88vw; box-shadow: 0 0 60px rgba(74,222,128,0.45); animation: projPop 0.35s ease-out; }
 @keyframes projPop { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
