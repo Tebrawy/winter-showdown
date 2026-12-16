@@ -2717,7 +2717,7 @@ function readScoreInputsByPrefix(prefix) {
   const z3Sec = Math.max(0, parseInt($(`${prefix}_Z3Sec`)?.value || "0", 10));
   const z3Digits = Math.max(0, parseInt($(`${prefix}_Z3Digits`)?.value || "0", 10));
   const z3Wrong = Math.max(0, parseInt($(`${prefix}_Z3Wrong`)?.value || "0", 10));
-  const z3Unlocked = Boolean($(`${prefix}_Z3Unlocked`)?.checked);
+  const z3Unlocked = z3Digits >= Z3_TOTAL;
   const z3First = Boolean($(`${prefix}_Z3First`)?.checked);
 
   const matchWin = parseInt($(`${prefix}_MatchWin`)?.value || "0", 10);
@@ -4351,8 +4351,9 @@ function onTimerLiveMaybeChanged() {
    scored automatically after every puzzle.
    ========================================================================== */
 const Z3_TOTAL = 5;
-const Z3_PTS = 20; // per puzzle cracked
-const Z3_ALL_BONUS = 25; // all five cracked -> max 125
+// Locks 1-2 are the "full" Zone 3 score (2 × 45 = 90, in line with a good Zone 1 or Zone 2 run);
+// locks 3-5 are bonuses (+10 each) for very fast players -> max 120 before the first-finish bonus.
+const Z3_LOCK_PTS = [45, 45, 10, 10, 10];
 const Z3_WRONG = 3; // per wrong guess
 const Z3_ALL = (() => {
   const all = [];
@@ -4364,8 +4365,10 @@ const Z3_ALL = (() => {
 let z3 = { mode: "", squadId: "", puzzles: [], pr: { idx: 0, solved: 0, wrong: 0 }, deniedMsg: "", renderedIdx: -1, renderedLive: false, busy: false };
 let z3Prev = "screen-welcome";
 
-function calcZ3({ solved, wrong, all, first }) {
-  return Math.max(0, (solved || 0) * Z3_PTS + (all ? Z3_ALL_BONUS : 0) - (wrong || 0) * Z3_WRONG + (first ? 15 : 0));
+function calcZ3({ solved, wrong, first }) {
+  const n = Math.max(0, Math.min(Z3_LOCK_PTS.length, solved || 0));
+  const cracked = Z3_LOCK_PTS.slice(0, n).reduce((a, b) => a + b, 0);
+  return Math.max(0, cracked - (wrong || 0) * Z3_WRONG + (first ? 15 : 0));
 }
 
 function z3Feedback(g, s) {
