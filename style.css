@@ -1205,7 +1205,7 @@ th {
 .proj-clock { font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: clamp(1.6rem, 3.4vw, 3.6rem); color: #fbbf24; }
 .proj-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; text-align: center; min-height: 0; position: relative; }
 .proj-question { font-size: clamp(1.6rem, 4.4vw, 5.2rem); font-weight: 800; line-height: 1.22; white-space: pre-line; max-width: 88vw; }
-.projector-overlay.has-timer .proj-body { padding: 0 13vw; }
+.proj-body { padding: 0 15vw; }
 .projector-overlay.has-pic .proj-question { font-size: clamp(1.3rem, 3vw, 3.6rem); }
 .proj-pic { max-width: 80vw; max-height: 46vh; min-height: 0; flex-shrink: 1; object-fit: contain; border-radius: 18px; background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,0.45); }
 .proj-hidden { color: #64748b; font-size: clamp(1.6rem, 4vw, 4.4rem); }
@@ -1215,12 +1215,13 @@ th {
 .proj-qtimer {
   --pct: 1;
   position: absolute; top: 0; right: 0;
-  width: clamp(90px, 11vw, 190px); height: clamp(90px, 11vw, 190px);
+  width: clamp(120px, 14vw, 260px); height: clamp(120px, 14vw, 260px);
   border-radius: 50%;
   align-items: center; justify-content: center;
   background: conic-gradient(#38bdf8 calc(var(--pct) * 360deg), rgba(148,163,184,0.18) 0);
-  font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: clamp(2.4rem, 5vw, 5.4rem);
+  font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: clamp(1.8rem, 3.6vw, 4.2rem);
 }
+.proj-qtimer.paused { color: #94a3b8; }
 .proj-qtimer::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; background: #0b1120; }
 .proj-qtimer span { position: relative; }
 .proj-qtimer.warn { background: conic-gradient(#f87171 calc(var(--pct) * 360deg), rgba(148,163,184,0.18) 0); color: #f87171; animation: projPulse 1s infinite; }

@@ -90,7 +90,6 @@ let state = {
     revealed: true,
     answerShown: false,
     hintShown: false,
-    qTimer: { durationSec: 0, endTime: 0, running: false },
     used: {},
     confirm: {},
     edits: {},
@@ -116,7 +115,6 @@ function buildZone1State(val) {
     revealed: val.revealed !== false,
     answerShown: val.answerShown === true,
     hintShown: val.hintShown === true,
-    qTimer: { durationSec: 0, endTime: 0, running: false, ...(val.qTimer || {}) },
     used: val.used && typeof val.used === "object" ? val.used : {},
     confirm: val.confirm && typeof val.confirm === "object" ? val.confirm : {},
     edits: val.edits && typeof val.edits === "object" ? val.edits : {},
@@ -1957,12 +1955,7 @@ async function resetZone1Buzzer() {
 
 async function toggleZ1QuestionReveal() {
   const nextRev = !state.zone1.revealed;
-  const patch = { revealed: nextRev };
-  // Showing the question starts the answer countdown (length picked on the referee panel; 0 = off).
-  const len = z1QTimerLen();
-  if (nextRev && len > 0 && !z1QTimerRunning()) patch.qTimer = { durationSec: len, endTime: getNowMs() + len * 1000, running: true };
-  if (!nextRev) patch.qTimer = { durationSec: 0, endTime: 0, running: false };
-  await z1PatchLive(patch);
+  await z1PatchLive({ revealed: nextRev });
 }
 
 /* ---- Zone 1 TV controls: answer, hint, question countdown ---- */
@@ -1983,42 +1976,6 @@ function toggleZ1Hint() {
     return;
   }
   return z1PatchLive({ hintShown: !state.zone1.hintShown });
-}
-
-function z1QTimerLen() {
-  const v = parseInt(localStorage.getItem("ws_z1_qtimer_len") || "15", 10);
-  return isNaN(v) ? 15 : v;
-}
-
-function setZ1QTimerLen(sec) {
-  try {
-    localStorage.setItem("ws_z1_qtimer_len", String(sec));
-  } catch {}
-  renderZ1TvControls();
-}
-
-function startZ1QTimer(sec) {
-  const len = sec || z1QTimerLen() || 15;
-  return z1PatchLive({ qTimer: { durationSec: len, endTime: getNowMs() + len * 1000, running: true } });
-}
-
-function stopZ1QTimer() {
-  return z1PatchLive({ qTimer: { durationSec: 0, endTime: 0, running: false } });
-}
-
-// Seconds left on the question countdown, frozen at the moment someone buzzed in. null = no countdown.
-function z1QTimerLeft() {
-  const t = state.zone1.qTimer || {};
-  if (!t.running || !t.endTime) return null;
-  const startAt = t.endTime - (t.durationSec || 0) * 1000;
-  const bz = state.zone1.buzzer || {};
-  const until = bz.lockedSide && bz.buzzedAtMs > startAt ? Math.min(getNowMs(), bz.buzzedAtMs) : getNowMs();
-  return Math.max(0, Math.ceil((t.endTime - until) / 1000));
-}
-
-function z1QTimerRunning() {
-  const left = z1QTimerLeft();
-  return left !== null && left > 0;
 }
 
 // Hints are typed in the question as a line starting "Hint:" / "تلميح:"; they stay off the TV until the referee shows them.
@@ -2065,8 +2022,6 @@ function renderZ1TvControls() {
   setBtn("tvBtnAnswer", z.answerShown, "🙈 Hide answer", "✅ Reveal answer");
   const hb = $("tvBtnHint");
   if (hb) hb.disabled = !hasHint;
-  const len = z1QTimerLen();
-  document.querySelectorAll("[data-qtlen]").forEach((b) => b.classList.toggle("on", Number(b.dataset.qtlen) === len));
   const st = $("tvStatusLine");
   if (st) {
     const bits = [z.revealed !== false ? "Question ON TV" : "Question not on TV yet"];
@@ -2076,12 +2031,6 @@ function renderZ1TvControls() {
   }
 }
 
-function tickZ1QTimerUI() {
-  const left = z1QTimerLeft();
-  const txt = left === null ? "—" : String(left);
-  const el = $("tvQTimerRef");
-  if (el) el.textContent = left === null ? "Countdown: off" : `Countdown: ${txt}s`;
-}
 
 function renderZone1RefereePanel() {
   const bzBar = $("refBuzzerBar");
@@ -2276,6 +2225,7 @@ function formatTime(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+let lastClockBeepRem = null;
 function syncRefClockUI() {
   const rem = getRemainingSeconds();
   const str = formatTime(rem);
@@ -2316,6 +2266,11 @@ function syncRefClockUI() {
     }
   });
 
+  // Every screen of the site beeps once a second for the last 10 seconds of the central clock.
+  if (state.timer.running && rem !== lastClockBeepRem) {
+    if (rem >= 1 && rem <= 10 && lastClockBeepRem !== null) playChime(rem <= 3 ? 1100 : 880, 0.12);
+  }
+  lastClockBeepRem = state.timer.running ? rem : null;
   if (state.timer.running && rem === 0) {
     state.timer.running = false;
     state.timer.remainingSec = 0;
@@ -2328,10 +2283,7 @@ function syncRefClockUI() {
 }
 
 setInterval(syncRefClockUI, 200);
-setInterval(() => {
-  tickZ1QTimerUI();
-  tickProjector();
-}, 200);
+setInterval(tickProjector, 200);
 
 async function updateTimerState(patch) {
   state.timer = { ...state.timer, ...patch };
@@ -2347,9 +2299,15 @@ function setRefPreset(sec) {
   showToast(`⏱️ Timer set to ${formatTime(sec)}`);
 }
 
-function startRefTimer() {
-  const rem = getRemainingSeconds() || state.timer.durationSec || 120;
-  updateTimerState({ running: true, remainingSec: rem, endTime: getNowMs() + rem * 1000 });
+async function startRefTimer() {
+  if (state.timer.running) return;
+  const dur = state.timer.durationSec || 120;
+  const left = getRemainingSeconds();
+  const freshRound = left === 0 || left >= dur;
+  const rem = left || dur;
+  await updateTimerState({ running: true, remainingSec: rem, endTime: getNowMs() + rem * 1000 });
+  // A new round (not a resume after pause) opens with a random unused Zone 1 question on the TV.
+  if (freshRound) await randomZ1Question();
 }
 
 function pauseRefTimer() {
@@ -3449,14 +3407,12 @@ async function z1GoTo(idx, alsoResetBuzzer) {
   const list = z1List();
   const item = list[idx];
   state.zone1.currentQIndex = idx;
-  // A new question starts off the TV: the referee shows it, then the hint and the answer.
-  const qTimer = { durationSec: 0, endTime: 0, running: false };
-  state.zone1.revealed = false;
+  // A new question shows on the TV straight away; the hint and the answer wait for the referee.
+  state.zone1.revealed = true;
   state.zone1.answerShown = false;
   state.zone1.hintShown = false;
-  state.zone1.qTimer = qTimer;
   state.zone1.used = state.zone1.used || {};
-  const patch = { currentQIndex: idx, revealed: false, answerShown: false, hintShown: false, qTimer };
+  const patch = { currentQIndex: idx, revealed: true, answerShown: false, hintShown: false };
   if (item) {
     const id = z1Qid(item);
     state.zone1.used[id] = true;
@@ -3741,36 +3697,23 @@ function renderProjector() {
   const buzzAt = bz.lockedSide ? bz.buzzedAtMs || 0 : 0;
   if (projLastBuzzAt !== null && buzzAt && buzzAt !== projLastBuzzAt) playChime(bz.lockedSide === "A" ? 880 : 660, 0.4);
   projLastBuzzAt = buzzAt;
-  setText("projClock", formatTime(getRemainingSeconds()));
   tickProjector();
 }
 
-// Runs 5x a second: the big question countdown (beeps at 3-2-1 and a long beep at zero).
+// Runs 5x a second: the big central clock ring on the TV.
 function tickProjector() {
   const ov = $("projectorOverlay");
   if (!ov || !ov.classList.contains("open")) return;
   const el = $("projQTimer");
   if (!el) return;
-  const left = z1QTimerLeft();
-  const t = state.zone1.qTimer || {};
-  ov.classList.toggle("has-timer", left !== null);
-  if (left === null) {
-    el.style.display = "none";
-    projLastBeep = null;
-    return;
-  }
+  const rem = getRemainingSeconds();
+  const dur = state.timer.durationSec || 120;
   el.style.display = "flex";
-  setText("projQTimerNum", String(left));
-  const pct = t.durationSec ? Math.max(0, Math.min(1, left / t.durationSec)) : 0;
-  el.style.setProperty("--pct", String(pct));
-  el.classList.toggle("warn", left <= 5 && left > 0);
-  el.classList.toggle("done", left === 0);
-  const frozen = !!(state.zone1.buzzer || {}).lockedSide;
-  if (projLastBeep !== null && left !== projLastBeep && !frozen) {
-    if (left === 0) playChime(330, 0.9);
-    else if (left <= 3) playChime(990, 0.12);
-  }
-  projLastBeep = left;
+  setText("projQTimerNum", rem === 0 && !state.timer.running && dur ? "0:00" : formatTime(rem).replace(/^0/, ""));
+  el.style.setProperty("--pct", String(Math.max(0, Math.min(1, rem / dur))));
+  el.classList.toggle("warn", rem <= 10 && rem > 0);
+  el.classList.toggle("done", rem === 0);
+  el.classList.toggle("paused", !state.timer.running && rem > 0);
 }
 
 /* ==========================================================================
@@ -5498,9 +5441,6 @@ Object.assign(window, {
   closeProjector,
   toggleZ1Answer,
   toggleZ1Hint,
-  setZ1QTimerLen,
-  startZ1QTimer,
-  stopZ1QTimer,
   copyZ1TvLink,
   setZ2Lane,
   z2StopLane,

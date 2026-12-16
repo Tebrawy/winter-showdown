@@ -14,7 +14,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script defer src="firebase-config.js?v=20261211a"></script>
   <script defer src="trivia-data.js?v=20261216a"></script>
-  <script defer src="app.js?v=20261216tv1"></script>
+  <script defer src="app.js?v=20261216tv2"></script>
 
   <script>
     (function () {
@@ -25,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261216tv1">
+  <link rel="stylesheet" href="style.css?v=20261216tv2">
 </head>
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
@@ -706,17 +706,6 @@
               <button class="btn btn-primary btn-sm tv-btn" id="tvBtnQuestion" onclick="toggleZ1QuestionReveal()">📺 Show question</button>
               <button class="btn btn-gold btn-sm tv-btn" id="tvBtnHint" onclick="toggleZ1Hint()">💡 Show hint</button>
               <button class="btn btn-green btn-sm tv-btn" id="tvBtnAnswer" onclick="toggleZ1Answer()">✅ Reveal answer</button>
-            </div>
-            <div class="tv-controls-row tv-timer-row">
-              <span id="tvQTimerRef" class="tv-qtimer-ref">Countdown: off</span>
-              <span class="tv-len-label">Auto-start:</span>
-              <button class="btn btn-ghost btn-xs" data-qtlen="0" onclick="setZ1QTimerLen(0)">Off</button>
-              <button class="btn btn-ghost btn-xs" data-qtlen="10" onclick="setZ1QTimerLen(10)">10s</button>
-              <button class="btn btn-ghost btn-xs" data-qtlen="15" onclick="setZ1QTimerLen(15)">15s</button>
-              <button class="btn btn-ghost btn-xs" data-qtlen="20" onclick="setZ1QTimerLen(20)">20s</button>
-              <button class="btn btn-ghost btn-xs" data-qtlen="30" onclick="setZ1QTimerLen(30)">30s</button>
-              <button class="btn btn-outline btn-xs" onclick="startZ1QTimer()">↻ Restart</button>
-              <button class="btn btn-outline btn-xs" onclick="stopZ1QTimer()">⏹ Stop</button>
             </div>
             <div class="tv-controls-row">
               <button class="btn btn-outline btn-xs" onclick="copyZ1TvLink()">🔗 Copy TV link</button>
@@ -1718,13 +1707,11 @@
       </div>
       <div class="proj-brand">❄️ WINTER SHOWDOWN · ZONE 1</div>
       <div class="proj-top-right">
-        <span class="proj-clock-label">Match</span>
-        <span id="projClock" class="proj-clock">02:00</span>
         <button class="btn btn-ghost btn-sm proj-close" onclick="closeProjector()">✕ Close</button>
       </div>
     </div>
     <div id="projBody" class="proj-body">
-      <div id="projQTimer" class="proj-qtimer" style="display:none;"><span id="projQTimerNum">15</span></div>
+      <div id="projQTimer" class="proj-qtimer" style="display:none;"><span id="projQTimerNum">2:00</span></div>
       <div id="projQuestion" class="proj-question" dir="auto"></div>
       <img id="projPic" class="proj-pic" alt="" style="display:none;" />
       <div id="projHint" class="proj-hint" dir="auto" style="display:none;"></div>
