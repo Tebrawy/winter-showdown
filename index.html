@@ -14,7 +14,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script defer src="firebase-config.js?v=20261211a"></script>
   <script defer src="trivia-data.js?v=20261216tv3"></script>
-  <script defer src="app.js?v=20261216po1"></script>
+  <script defer src="app.js?v=20261217q1"></script>
 
   <script>
     (function () {
@@ -25,7 +25,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261216po1">
+  <link rel="stylesheet" href="style.css?v=20261217q1">
 </head>
 <body>
   <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
@@ -342,6 +342,7 @@
         <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--xmas-red);margin-bottom:8px;">
           ⚡ Zone 1 · Live Trivia Buzzer
         </div>
+        <div class="ticket-qtext-box"><div id="ticketQCat" class="ticket-qcat"></div><div id="ticketQText" class="ticket-qtext" dir="auto"></div></div>
         <div id="ticketQPic" class="ticket-qpic" style="display:none;"><div id="ticketQVis" class="ticket-qvis" dir="auto" style="display:none;"></div><img id="ticketQPicImg" alt="Question picture" /></div>
         <button type="button" id="ticketBigBuzzerBtn" class="big-buzzer-btn" onclick="triggerZone1BuzzFromTicket()">
           <span>🔔 BUZZ IN!</span>
@@ -923,7 +924,7 @@
           <select id="z1SelectA" class="form-control" style="margin-bottom:10px;font-weight:700;" onchange="renderZone1LiveStation()"></select>
 
           <div class="z1-tap-btns">
-            <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('A', 'correct', 1, true)">✅ Correct (+15) &amp; Next Q</button>
+            <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('A', 'correct', 1, true)">✅ Correct (+15) &amp; Random Next Q</button>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
               <button type="button" class="btn btn-red z1-tap-btn" onclick="applyZone1Tap('A', 'wrong', 1, false)">❌ Wrong (-5)</button>
               <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('A', 'steal', 1, true)">⚡ Steal (+10 · other lane −5)</button>
@@ -955,7 +956,7 @@
           <select id="z1SelectB" class="form-control" style="margin-bottom:10px;font-weight:700;" onchange="renderZone1LiveStation()"></select>
 
           <div class="z1-tap-btns">
-            <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('B', 'correct', 1, true)">✅ Correct (+15) &amp; Next Q</button>
+            <button type="button" class="btn btn-green z1-tap-btn" onclick="applyZone1Tap('B', 'correct', 1, true)">✅ Correct (+15) &amp; Random Next Q</button>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
               <button type="button" class="btn btn-red z1-tap-btn" onclick="applyZone1Tap('B', 'wrong', 1, false)">❌ Wrong (-5)</button>
               <button type="button" class="btn btn-gold z1-tap-btn" onclick="applyZone1Tap('B', 'steal', 1, true)">⚡ Steal (+10 · other lane −5)</button>
