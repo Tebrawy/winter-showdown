@@ -91,6 +91,7 @@ let state = {
     answerShown: false,
     hintShown: false,
     used: {},
+    wrongs: {},
     confirm: {},
     edits: {},
     hidden: {},
@@ -117,6 +118,7 @@ function buildZone1State(val) {
     answerShown: val.answerShown === true,
     hintShown: val.hintShown === true,
     used: val.used && typeof val.used === "object" ? val.used : {},
+    wrongs: val.wrongs && typeof val.wrongs === "object" ? val.wrongs : {},
     confirm: val.confirm && typeof val.confirm === "object" ? val.confirm : {},
     edits: val.edits && typeof val.edits === "object" ? val.edits : {},
     hidden: val.hidden && typeof val.hidden === "object" ? val.hidden : {},
@@ -1322,6 +1324,17 @@ function renderTicketQPic() {
     } catch {}
   }
   const shown = !!item && state.zone1.revealed !== false && z1RoundStarted();
+  const qBox = $("ticketQText");
+  if (qBox) {
+    const parts = z1SplitHint(item);
+    const hint = shown && state.zone1.hintShown && parts.hint ? "\n💡 " + parts.hint : "";
+    qBox.textContent = shown
+      ? parts.q + hint
+      : z1RoundStarted()
+      ? "Get ready… · استعدوا…"
+      : "⏳ The question shows here when the round starts.\nالسؤال هيظهر هنا أول ما الجولة تبدأ.";
+    setText("ticketQCat", shown && item.cat ? item.cat : "");
+  }
   const pic = shown ? z1PicFor(item) : "";
   const vis = shown && item.vis ? String(item.vis) : "";
   const visEl = $("ticketQVis");
@@ -2306,13 +2319,26 @@ async function applyZone1Tap(side, field, delta, advanceQuestion) {
     return;
   }
 
-  // A steal is always paired: the stealing lane gets +10 and the other lane gets the -5 "wrong".
+  // A steal is always paired: the stealing lane gets +10 and the other lane gets the -5 "wrong"
+  // (unless that lane's Wrong was already pressed on this question, so nobody loses 5 twice).
+  const other = side === "A" ? "B" : "A";
+  const wrongs = state.zone1.wrongs || {};
   const changes = [{ sq, field, delta }];
   let victim = null;
   if (field === "steal") {
-    const otherId = $(`z1Select${side === "A" ? "B" : "A"}`)?.value;
+    const otherId = $(`z1Select${other}`)?.value;
     victim = otherId && otherId !== sq.id ? state.squads[otherId] : null;
-    if (victim) changes.push({ sq: victim, field: "wrong", delta });
+    if (victim && !(delta > 0 && wrongs[other])) changes.push({ sq: victim, field: "wrong", delta });
+  }
+  // Wrong answers on the live question are remembered per lane; once BOTH lanes are wrong, move on.
+  let bothWrong = false;
+  if (field === "wrong") {
+    const nextWrongs = { ...wrongs, [side]: delta > 0 ? true : null };
+    if (!nextWrongs[side]) delete nextWrongs[side];
+    bothWrong = !!(nextWrongs.A && nextWrongs.B);
+    state.zone1.wrongs = nextWrongs;
+    if (db) db.ref("zone1/wrongs/" + side).set(delta > 0 ? true : null).catch(() => {});
+    if (bothWrong) advanceQuestion = true;
   }
 
   for (const ch of changes) {
@@ -2339,9 +2365,13 @@ async function applyZone1Tap(side, field, delta, advanceQuestion) {
   }
 
   if (advanceQuestion) {
-    await stepZ1Question(1, true);
+    await nextRandomZ1Question();
   } else {
     refreshAllViews();
+  }
+  if (bothWrong) {
+    showToast("❌ Both lanes wrong — next question!");
+    return;
   }
   showToast(
     victim
@@ -3576,7 +3606,8 @@ async function z1GoTo(idx, alsoResetBuzzer) {
   state.zone1.answerShown = false;
   state.zone1.hintShown = false;
   state.zone1.used = state.zone1.used || {};
-  const patch = { currentQIndex: idx, revealed: true, answerShown: false, hintShown: false };
+  state.zone1.wrongs = {};
+  const patch = { currentQIndex: idx, revealed: true, answerShown: false, hintShown: false, wrongs: null };
   if (item) {
     const id = z1Qid(item);
     state.zone1.used[id] = true;
@@ -3622,6 +3653,22 @@ async function randomZ1Question() {
     showToast(`All ${z1CatFilter || "questions"} have been used — tap “Reset used” to start over.`);
     return;
   }
+  await z1GoTo(pool[Math.floor(Math.random() * pool.length)], true);
+}
+
+// After a scored answer: a random unused question; once every question is used, any random question.
+async function nextRandomZ1Question() {
+  const list = z1List();
+  const used = state.zone1.used || {};
+  const cur = z1CurIdx();
+  const inScope = [];
+  list.forEach((it, i) => {
+    if (i !== cur && !it.hidden && (!z1CatFilter || it.cat === z1CatFilter)) inScope.push(i);
+  });
+  let pool = inScope.filter((i) => !used[z1Qid(list[i])]);
+  if (!pool.length) pool = inScope;
+  if (!pool.length) list.forEach((it, i) => { if (i !== cur && !it.hidden) pool.push(i); });
+  if (!pool.length) return;
   await z1GoTo(pool[Math.floor(Math.random() * pool.length)], true);
 }
 

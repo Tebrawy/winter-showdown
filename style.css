@@ -1413,3 +1413,9 @@ body.tv-mode .projector-overlay { cursor: none; }
 .pb-team.win { color:var(--ieee-blue-dark, #004c75); }
 .pb-team.lose { color:var(--text-muted, #64748b); font-weight:600; }
 .pb-team b { font-family:'JetBrains Mono', monospace; }
+
+/* Zone 1: live question on the players' ticket */
+.ticket-qtext-box{background:var(--bg-subtle);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:12px;margin-bottom:12px;text-align:center;}
+.ticket-qcat{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--ieee-blue);margin-bottom:4px;}
+.ticket-qcat:empty{display:none;}
+.ticket-qtext{font-size:1.15rem;font-weight:800;line-height:1.45;white-space:pre-line;color:var(--text-main);overflow-wrap:anywhere;}
